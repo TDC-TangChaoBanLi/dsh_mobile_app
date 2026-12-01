@@ -303,6 +303,7 @@ private fun AppRoot(container: AppContainer) {
             InstanceScreen(
                 title = instance?.name ?: machine?.label ?: "DSH",
                 baseUrl = machine?.baseUrl.orEmpty(),
+                permanentUrl = instance?.permanentUrl,
                 resolveAccess = { container.repository.resolveAccess(machineId, instanceId) },
                 onBack = { nav.popBackStack() },
             )

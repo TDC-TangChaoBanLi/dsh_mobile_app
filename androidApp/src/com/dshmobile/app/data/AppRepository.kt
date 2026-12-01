@@ -14,6 +14,7 @@ import com.dshmobile.app.core.model.MachineInfo
 import com.dshmobile.app.core.model.MachineSnapshot
 import com.dshmobile.app.core.model.StoredState
 import com.dshmobile.app.core.net.HelperApi
+import com.dshmobile.app.core.net.HelperErrorKind
 import com.dshmobile.app.core.net.HelperException
 import com.dshmobile.app.core.notify.EventNotifier
 import com.dshmobile.app.core.pairing.PairingLinkCodec
@@ -325,9 +326,35 @@ class AppRepository(
         return count
     }
 
-    /** Refreshes one instance and returns its current token URL (or permanent link). */
+    /**
+     * 打开实例前取得最新的 token URL。
+     *
+     * 先请求 helper 的 token 端点，避免使用心跳尚未刷新的旧 token；
+     * token 端点不可用时退回状态接口，状态接口也不可用时使用内存中的缓存。
+     *
+     * @param machineId 机器标识。
+     * @param instanceId 实例标识。
+     * @return 当前可用的带 token URL；没有可用地址时返回 null。
+     */
     suspend fun resolveAccess(machineId: String, instanceId: String): String? {
         val machine = machine(machineId) ?: return null
+        val cached = _state.value.statuses[machineId]?.instances?.firstOrNull { it.id == instanceId }
+
+        try {
+            val fresh = api.token(machine, instanceId)
+            if (fresh.isNotBlank()) {
+                updateAccessUrl(machineId, instanceId, fresh)
+                return fresh
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: HelperException) {
+            // 配对密钥失效时，再查状态接口也只会得到同样的错误。
+            if (error.kind == HelperErrorKind.UNAUTHORIZED) throw error
+        } catch (_: Exception) {
+            // 网络暂时不可用时允许继续使用状态接口或缓存地址。
+        }
+
         return try {
             val status = api.status(machine)
             val item = status.instances.firstOrNull { it.id == instanceId }
@@ -361,11 +388,31 @@ class AppRepository(
             item?.accessUrl ?: item?.permanentUrl
         } catch (error: CancellationException) {
             throw error
+        } catch (error: HelperException) {
+            if (error.kind == HelperErrorKind.UNAUTHORIZED) throw error
+            cached?.accessUrl ?: cached?.permanentUrl
         } catch (_: Exception) {
-            _state.value.statuses[machineId]?.instances?.firstOrNull { it.id == instanceId }?.let {
-                it.accessUrl ?: it.permanentUrl
-            }
+            cached?.accessUrl ?: cached?.permanentUrl
         }
+    }
+
+    /**
+     * 把最新的 token URL 写回内存快照，供自动重试和仪表盘复用。
+     * 不写入磁盘，token 只随 DSH 进程存活。
+     *
+     * @param machineId 机器标识。
+     * @param instanceId 实例标识。
+     * @param url 最新的带 token 地址。
+     */
+    private fun updateAccessUrl(machineId: String, instanceId: String, url: String) {
+        val statuses = _state.value.statuses.toMutableMap()
+        val snapshot = statuses[machineId] ?: return
+        statuses[machineId] = snapshot.copy(
+            instances = snapshot.instances.map { instance ->
+                if (instance.id == instanceId) instance.copy(accessUrl = url) else instance
+            },
+        )
+        _state.value = _state.value.copy(statuses = statuses)
     }
 
     fun machine(machineId: String): MachineConfig? = _state.value.machine(machineId)

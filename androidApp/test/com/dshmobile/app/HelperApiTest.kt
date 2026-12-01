@@ -83,6 +83,19 @@ class HelperApiTest {
     }
 
     @Test
+    fun readsTokenEndpoint() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"v":1,"url":"https://host.ts.net:8443/?token=fresh"}""",
+            ),
+        )
+        assertEquals("https://host.ts.net:8443/?token=fresh", api.token(machine(), "abc"))
+        val request = server.takeRequest()
+        assertEquals("/v1/instances/abc/token", request.path)
+        assertEquals("Bearer secret-token", request.getHeader("Authorization"))
+    }
+
+    @Test
     fun readsEventsWithSinceQuery() = runBlocking {
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
