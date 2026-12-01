@@ -107,6 +107,15 @@ private const val BLANK_PROBE_SCRIPT = """
 })()
 """
 
+/** DSH 启动页存在时继续显示 App 的深色加载层，直到应用界面真正渲染。 */
+private const val APP_READY_SCRIPT = """
+(function () {
+  var root = document.getElementById('root');
+  var boot = document.querySelector('[data-dsh-boot]');
+  return !!(root && root.childElementCount > 0 && !boot);
+})()
+"""
+
 @Composable
 fun DshWebView(
     url: String,
@@ -204,6 +213,37 @@ fun DshWebView(
         }
     }
 
+    /**
+     * 等待 DSH 应用界面出现；启动页（[data-dsh-boot]）消失且 #root 有内容后
+     * 才显示 WebView，避免露出 DSH 自己的浅色启动页。
+     *
+     * @param view 当前 WebView。
+     * @param attempt 已轮询次数，约每 150 毫秒一次。
+     */
+    fun revealWhenAppReady(view: WebView, attempt: Int = 0) {
+        view.evaluateJavascript(APP_READY_SCRIPT) { result ->
+            if (result == "true") {
+                view.alpha = 1f
+                latestOnVisible()
+                return@evaluateJavascript
+            }
+            if (attempt < 120) {
+                view.postDelayed({
+                    if (webView === view) revealWhenAppReady(view, attempt + 1)
+                }, 150L)
+                return@evaluateJavascript
+            }
+            // 启动页长时间未消失：显示页面，同时把原因交给诊断卡片。
+            view.alpha = 1f
+            latestOnVisible()
+            report(
+                "DSH 前端加载超时",
+                "页面已经加载，但 DSH 应用界面在约 18 秒内没有出现。\n地址：${url}\n可以点“在浏览器中打开”改用系统浏览器。",
+                once = true,
+            )
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             CookieManager.getInstance().flush()
@@ -293,10 +333,10 @@ fun DshWebView(
                     }
 
                     override fun onPageFinished(view: WebView?, url: String?) {
-                        view?.alpha = 1f
                         CookieManager.getInstance().flush()
                         latestOnFinished()
                         val current = view ?: return
+                        revealWhenAppReady(current)
                         // 有些 WebView 会把 100%/100vh 解析成 0；用像素高度修正后再做空白探测。
                         WebViewViewportFix.apply(current)
                         current.postDelayed({ WebViewViewportFix.apply(current) }, 300L)
@@ -310,8 +350,6 @@ fun DshWebView(
                     }
 
                     override fun onPageCommitVisible(view: WebView?, url: String?) {
-                        view?.alpha = 1f
-                        latestOnVisible()
                         view?.let { WebViewViewportFix.apply(it) }
                     }
 
