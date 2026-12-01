@@ -12,7 +12,9 @@ Kotlin Toolchain + Jetpack Compose 单模块应用，包名 `com.dshmobile.app`�
 
 环境：JDK 25、Android SDK Platform 37.0 / Build-Tools 37.0.0（`local.properties` 的 `sdk.dir` 或 `ANDROID_HOME`）。
 
-release APK 是未签名的；在仓库根目录执行 `tools/sign-android.sh` 用外部 keystore 签名，产物写入 `dist/`。
+release APK 是未签名的；在仓库根目录执行 `tools/sign-android.sh` 用 `keystore/` 签名，产物写入 `dist/`。
+
+`keystore/` 与 `local.properties` 不随仓库提交：新克隆请从备份恢复 keystore，并创建 `local.properties`（或设置 `ANDROID_HOME`）。
 
 ## 运行前提
 
