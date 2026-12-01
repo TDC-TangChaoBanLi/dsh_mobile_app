@@ -1,0 +1,24 @@
+# Kotlin Toolchain / Gradle outputs
+build/
+.kotlin/
+
+# Local machine configuration (SDK path)
+local.properties
+
+# Signing material must never be committed
+keystore/
+*.keystore
+*.jks
+*.pass
+*.p12
+
+# Local packaging output
+dist/
+*.apk
+*.aab
+*.idsig
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

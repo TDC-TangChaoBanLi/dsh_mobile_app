@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DSH Mobile</string>
+    <string name="notification_channel_sessions">DSH 会话</string>
+    <string name="notification_channel_sessions_description">会话完成或异常结束</string>
+    <string name="notification_channel_instances">DSH 实例状态</string>
+    <string name="notification_channel_instances_description">机器或实例上线、离线</string>
+    <string name="notification_session_completed_title">会话已完成</string>
+    <string name="notification_session_completed_body">%1$s · 会话 %2$s</string>
+    <string name="notification_session_error_title">会话异常结束</string>
+    <string name="notification_session_error_body">%1$s · %2$s</string>
+    <string name="notification_instance_online_title">实例已上线</string>
+    <string name="notification_instance_offline_title">实例已离线</string>
+    <string name="notification_instance_body">%1$s · %2$s</string>
+    <string name="camera_permission_title">需要相机权限</string>
+    <string name="camera_permission_message">扫描 DSH 插件卡片上的配对二维码。也可以从剪贴板粘贴链接。</string>
+    <string name="camera_permission_button">授权相机</string>
+    <string name="notification_permission_title">通知权限未开启</string>
+    <string name="notification_permission_message">开启系统通知后，才能收到会话完成与实例状态提醒。</string>
+    <string name="notification_permission_button">去开启</string>
+</resources>

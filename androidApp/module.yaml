@@ -1,0 +1,57 @@
+product: android/app
+
+# maven.google.com 在本机不可达时改用等价的 dl.google.com 端点。
+repositories:
+  - id: mavenCentral
+    url: https://repo1.maven.org/maven2
+  - id: mavenGoogle
+    url: https://dl.google.com/dl/android/maven2
+
+dependencies:
+  - bom: androidx.compose:compose-bom:2026.09.00
+  - $libs.androidx.core.ktx
+  - $libs.androidx.activity.compose
+  - $libs.androidx.lifecycle.runtime.ktx
+  - $libs.androidx.lifecycle.runtime.compose
+  - $libs.androidx.lifecycle.viewmodel.compose
+  - $libs.androidx.navigation.compose
+  - $libs.androidx.compose.ui
+  - $libs.androidx.compose.ui.graphics
+  - $libs.androidx.compose.material3
+  - $libs.androidx.compose.material.icons.core
+  - $libs.androidx.work.runtime.ktx
+  - $libs.androidx.camera.core
+  - $libs.androidx.camera.camera2
+  - $libs.androidx.camera.lifecycle
+  - $libs.androidx.camera.view
+  - $libs.zxing.core
+  - $libs.okhttp
+  - $libs.kotlinx.serialization.json
+  - $libs.kotlinx.coroutines.android
+
+test-dependencies:
+  - $libs.junit
+  - $libs.mockwebserver
+  - $libs.kotlinx.coroutines.test
+
+settings:
+  kotlin:
+    version: 2.4.21
+    serialization:
+      enabled: true
+      version: "1.12.0"
+  android:
+    namespace: com.dshmobile.app
+    applicationId: com.dshmobile.app
+    compileSdk: 37
+    minSdk: 26
+    targetSdk: 37
+    versionCode: 2
+    versionName: "0.1.1"
+    resourcePackaging:
+      excludes:
+        - META-INF/{AL2.0,LGPL2.1}
+  compose: enabled
+  junit: junit-4
+  jvm:
+    release: 17
