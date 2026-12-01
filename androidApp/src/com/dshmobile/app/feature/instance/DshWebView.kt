@@ -220,7 +220,7 @@ fun DshWebView(
     fun handleBack() {
         val current = webView
         if (current == null) {
-            (context.findActivity())?.finish()
+            context.findActivity()?.moveTaskToBack(true)
             return
         }
         if (current.canGoBack()) {
@@ -237,10 +237,10 @@ fun DshWebView(
                                 if (webView === current) runBackScript(attempt + 1)
                             }, 250L)
                         } else {
-                            context.findActivity()?.finish()
+                            context.findActivity()?.moveTaskToBack(true)
                         }
                     }
-                    else -> context.findActivity()?.finish()
+                    else -> context.findActivity()?.moveTaskToBack(true)
                 }
             }
         }
@@ -279,6 +279,7 @@ fun DshWebView(
                     ) {
                         blankReported = false
                         consoleErrors.clear()
+                        view?.alpha = 0f
                     }
 
                     override fun shouldOverrideUrlLoading(
@@ -292,6 +293,7 @@ fun DshWebView(
                     }
 
                     override fun onPageFinished(view: WebView?, url: String?) {
+                        view?.alpha = 1f
                         CookieManager.getInstance().flush()
                         latestOnFinished()
                         val current = view ?: return
@@ -308,6 +310,7 @@ fun DshWebView(
                     }
 
                     override fun onPageCommitVisible(view: WebView?, url: String?) {
+                        view?.alpha = 1f
                         latestOnVisible()
                         view?.let { WebViewViewportFix.apply(it) }
                     }
@@ -385,6 +388,7 @@ fun DshWebView(
                     enqueueDownload(viewContext, downloadUrl, mimeType)
                 })
                 webView = this
+                alpha = 0f
                 loadedUrl[0] = url
                 loadUrl(url)
             }

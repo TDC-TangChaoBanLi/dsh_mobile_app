@@ -46,7 +46,7 @@ androidApp/src/com/dshmobile/app/
 
 WebView 使用系统组件。App 会读取当前 WebView 版本；低于最低版本时显示原因和“在浏览器中打开”按钮。页面加载完成 5 秒后如果 `#root` 仍为空，App 会收集控制台错误并显示诊断卡片。诊断卡片和顶部的“浏览器”按钮优先用永久入口打开，避免当前 token 过期。调试版可用桌面 Chrome 的 `chrome://inspect` 查看页面。
 
-系统返回键在 WebView 内按 DSH 页面状态处理：左右侧边栏 → 聊天界面；聊天界面 → 退出 App。实例页顶栏为 48dp 紧凑高度，浏览器入口使用图标。WebView 使用系统 HTTP 缓存，DSH 的 HTML 和静态资源仍会按 `no-cache` + ETag 重新校验；加载期间显示深色加载层。
+系统返回键在 WebView 内按 DSH 页面状态处理：左右侧边栏 → 聊天界面；聊天界面 → 退到后台并回到桌面，WebView 和当前对话保留。实例页顶栏为 48dp 紧凑高度，浏览器入口使用图标。WebView 使用系统 HTTP 缓存，DSH 的 HTML 和静态资源仍会按 `no-cache` + ETag 重新校验；加载期间显示深色加载层。
 
 ## 测试
 
