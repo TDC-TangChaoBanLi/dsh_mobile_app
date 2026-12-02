@@ -41,8 +41,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.dshmobile.app.core.model.AppSettings
 import com.dshmobile.app.core.model.AppSnapshot
+import com.dshmobile.app.core.util.BatteryOptimization
 import com.dshmobile.app.feature.common.ConfirmDialog
 import com.dshmobile.app.feature.common.SectionCard
 import com.dshmobile.app.feature.common.SettingSwitchRow
@@ -51,6 +54,7 @@ import com.dshmobile.app.feature.common.SettingSwitchRow
 @Composable
 fun SettingsScreen(
     snapshot: AppSnapshot,
+    watchError: String?,
     onBack: () -> Unit,
     onUpdateSettings: (AppSettings) -> Unit,
     onOpenMachine: (String) -> Unit,
@@ -73,6 +77,11 @@ fun SettingsScreen(
         context,
         Manifest.permission.POST_NOTIFICATIONS,
     ) == PackageManager.PERMISSION_GRANTED || android.os.Build.VERSION.SDK_INT < 33
+    var batteryUnrestricted by remember { mutableStateOf(BatteryOptimization.isIgnoring(context)) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        batteryUnrestricted = BatteryOptimization.isIgnoring(context)
+    }
 
     Scaffold(
         topBar = {
@@ -135,6 +144,47 @@ fun SettingsScreen(
                         onCheckedChange = { onUpdateSettings(settings.copy(notifyInstanceStatus = it)) },
                         enabled = settings.notificationsEnabled,
                     )
+                }
+            }
+            item {
+                SectionCard(title = "后台通知") {
+                    Text(
+                        if (settings.notificationsEnabled) {
+                            "App 退到后台后会保持与机器的连接，并显示一条低优先级通知；会话完成或异常结束时会立即提醒。"
+                        } else {
+                            "通知总开关已关闭；打开后，App 退到后台时会保持连接并及时提醒。"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (settings.notificationsEnabled) {
+                        Spacer(Modifier.height(8.dp))
+                        if (batteryUnrestricted) {
+                            Text(
+                                "已允许忽略电池优化，系统休眠时也会尽量保持连接。",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        } else {
+                            Text(
+                                "未允许忽略电池优化，息屏较久时系统可能限制网络；国产系统还需要在系统设置中允许自启动和后台运行。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            TextButton(onClick = {
+                                if (!BatteryOptimization.requestIgnore(context)) {
+                                    BatteryOptimization.openAppSettings(context)
+                                }
+                            }) { Text("允许后台运行") }
+                        }
+                        watchError?.let { message ->
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "后台通知服务上次启动失败：$message",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
                 }
             }
             item {

@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- App 退到后台时用前台服务保持事件长连接，及时发出系统通知。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- 设置页引导用户允许本应用忽略电池优化；仅侧载分发，不上架 Google Play。 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Android 8/9 保存到公共“下载”目录需要；Android 10 起使用 MediaStore，不再申请。 -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
@@ -45,6 +50,17 @@
                     android:scheme="dshmobile" />
             </intent-filter>
         </activity>
+
+        <!-- 后台通知服务：保持与 helper 的事件流连接，通知栏显示低优先级常驻通知。 -->
+        <service
+            android:name=".core.work.NotificationWatchService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="保持与用户自建 DSH 服务的连接，及时发送会话事件通知" />
+        </service>
     </application>
 
 </manifest>

@@ -33,7 +33,7 @@ androidApp/src/com/dshmobile/app/
   core/net          helper API、SSE、URL/pairing 校验
   core/events       通知过滤
   core/notify       通知渠道与深链
-  core/work         WorkManager 兜底轮询
+  core/work         后台通知前台服务与 WorkManager 兜底轮询
   data              AppRepository（状态、刷新、游标、持久化）
   feature/pair      扫码/粘贴配对
   feature/dashboard 仪表盘
@@ -53,12 +53,14 @@ WebView 使用系统组件。App 会读取当前 WebView 版本；低于最低�
 
 加载层和 WebView 底色使用当前 Material 主题，跟随系统深浅色。仪表盘进入页面和 App 回到前台时立即刷新设备状态，并按设置的间隔继续轮询；实例离线不发送通知，避免把正常的上下线当成异常提醒。
 
+App 退到后台时会启动 `NotificationWatchService` 前台服务，保持与每台机器的事件流连接，并在通知栏显示一条低优先级常驻通知；会话完成或异常结束时立即发出系统通知。Android 14 起该服务使用 `specialUse` 类型。设置页的“后台通知”卡片会显示电池优化状态并提供“允许后台运行”入口；WorkManager 每 15 分钟轮询仍作为兜底，但它无法用于及时通知。
+
 App 内下载由 `BlobDownloadBridge` 处理：页面捕获 `blob:`/`data:` 下载，按 256 KiB 分块交给 Android；Android 10 及以上写入 `MediaStore.Downloads`，Android 8/9 使用公共下载目录或应用外部目录。文件名由 `DownloadNames` 清洗和编号，单文件上限 1 GB。普通 HTTP/HTTPS 下载仍由 `DownloadListener` 交给系统 `DownloadManager`。
 
 `TerminalTouchScroll` 把终端里的单指上下滑动换算成 xterm 使用的滚轮事件；`OverlayViewportFix` 在检测到整屏对话框容器为 0×0 时用窗口像素尺寸铺满屏幕，避免设置页点击后没有可见变化。两者都只注入到实例 WebView。
 
 ## 测试
 
-`androidApp/test/` 为 JVM 单测：配对链接、SSE 解析、通知策略、时间格式、URL 策略、WebView 版本解析、helper API（MockWebServer）。
+`androidApp/test/` 为 JVM 单测：配对链接、SSE 解析、通知策略与后台通知启动条件、时间格式、URL 策略、WebView 版本解析、helper API（MockWebServer）。
 
-Android Keystore、CameraX、WebView、WorkManager 只在编译层验证；WebView 打开实例已在 Honor Android 16 真机（WebView 158）上验证，相机、通知和后台行为仍需真机验证。
+Android Keystore、CameraX、WebView、WorkManager 和前台服务只在编译层验证；WebView 打开实例已在 Honor Android 16 真机（WebView 158）上验证，相机、通知和后台行为仍需真机验证。

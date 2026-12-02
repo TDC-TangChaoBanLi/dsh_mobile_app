@@ -4,6 +4,7 @@
 package com.dshmobile.app.core.notify
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -108,7 +109,9 @@ class AndroidEventNotifier(private val context: Context) : EventNotifier {
     companion object {
         const val CHANNEL_SESSIONS = "dsh_sessions"
         const val CHANNEL_INSTANCES = "dsh_instances"
+        private const val CHANNEL_WATCH = "dsh_watch"
         private const val GROUP = "dsh_mobile"
+        private const val WATCH_REQUEST = 0x44534D57
 
         fun createChannels(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -127,7 +130,45 @@ class AndroidEventNotifier(private val context: Context) : EventNotifier {
             ).apply {
                 description = context.getString(R.string.notification_channel_instances_description)
             }
-            manager.createNotificationChannels(listOf(sessions, instances))
+            val watch = NotificationChannel(
+                CHANNEL_WATCH,
+                context.getString(R.string.notification_channel_watch),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = context.getString(R.string.notification_channel_watch_description)
+                setShowBadge(false)
+            }
+            manager.createNotificationChannels(listOf(sessions, instances, watch))
+        }
+
+        /**
+         * 生成后台通知服务的常驻通知。
+         *
+         * @param context 应用上下文。
+         * @return 低优先级、不可清除的常驻通知。
+         */
+        fun watchNotification(context: Context): Notification {
+            val intent = Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            val pending = PendingIntent.getActivity(
+                context,
+                WATCH_REQUEST,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            return NotificationCompat.Builder(context, CHANNEL_WATCH)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(context.getString(R.string.notification_watch_title))
+                .setContentText(context.getString(R.string.notification_watch_text))
+                .setContentIntent(pending)
+                .setOngoing(true)
+                .setShowWhen(false)
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .build()
         }
 
         fun cancelAll(context: Context) {
@@ -139,6 +180,8 @@ class AndroidEventNotifier(private val context: Context) : EventNotifier {
 /** 通知渠道与系统通知的集中入口。 */
 object Notifications {
     fun createChannels(context: Context) = AndroidEventNotifier.createChannels(context)
+
+    fun watchNotification(context: Context): Notification = AndroidEventNotifier.watchNotification(context)
 
     fun cancelAll(context: Context) = AndroidEventNotifier.cancelAll(context)
 }

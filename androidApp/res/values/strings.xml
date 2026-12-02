@@ -5,6 +5,10 @@
     <string name="notification_channel_sessions_description">会话完成或异常结束</string>
     <string name="notification_channel_instances">DSH 实例状态</string>
     <string name="notification_channel_instances_description">机器或实例上线、离线</string>
+    <string name="notification_channel_watch">后台通知服务</string>
+    <string name="notification_channel_watch_description">App 退到后台时保持连接，及时接收会话提醒</string>
+    <string name="notification_watch_title">后台通知监听中</string>
+    <string name="notification_watch_text">会话完成或异常结束时会立即提醒</string>
     <string name="notification_session_completed_title">会话已完成</string>
     <string name="notification_session_completed_body">%1$s · 会话 %2$s</string>
     <string name="notification_session_error_title">会话异常结束</string>

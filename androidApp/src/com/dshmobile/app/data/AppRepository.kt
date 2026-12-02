@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -314,8 +315,9 @@ class AppRepository(
     }
 
     suspend fun pollNotificationsOnce(): Int {
+        // WorkManager 可能在进程刚启动、加密状态尚未读完时触发；先等加载完成。
+        val stored = state.first { !it.loading }.stored
         var count = 0
-        val stored = _state.value.stored
         for (machine in stored.machines) {
             try {
                 val response = api.events(machine, stored.cursors[machine.id])

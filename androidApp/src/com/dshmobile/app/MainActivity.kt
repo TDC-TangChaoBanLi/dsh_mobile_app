@@ -113,13 +113,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
+    override fun onResume() {
+        super.onResume()
         container.onForeground()
     }
 
-    override fun onStop() {
-        super.onStop()
+    override fun onPause() {
+        super.onPause()
         container.onBackground()
     }
 
@@ -139,6 +139,7 @@ private fun AppRoot(container: AppContainer) {
     val scope = rememberCoroutineScope()
     val nav = rememberNavController()
     val snapshot by container.repository.state.collectAsStateWithLifecycle()
+    val watchError by container.watchError.collectAsStateWithLifecycle()
     val pendingPairLink by container.pendingPairLink.collectAsStateWithLifecycle()
     var pairBusy by remember { mutableStateOf(false) }
     var pairError by remember { mutableStateOf<String?>(null) }
@@ -268,6 +269,7 @@ private fun AppRoot(container: AppContainer) {
         composable("settings") {
             SettingsScreen(
                 snapshot = snapshot,
+                watchError = watchError,
                 onBack = { nav.popBackStack() },
                 onUpdateSettings = { settings: AppSettings ->
                     scope.launch { container.repository.updateSettings { settings } }

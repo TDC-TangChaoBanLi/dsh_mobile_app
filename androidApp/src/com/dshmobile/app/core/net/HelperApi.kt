@@ -98,8 +98,10 @@ class HttpHelperApi(
             .header("Authorization", "Bearer ${machine.secret}")
             .header("Accept", "text/event-stream")
             .build()
+        // helper 每 15 秒发送一次心跳；120 秒收不到任何数据说明连接已经失效，
+        // 让读取超时触发重连，避免后台长连接悄悄卡死。
         val streamClient = client.newBuilder()
-            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
             .build()
         val call = streamClient.newCall(request)
         val job = currentCoroutineContext()[Job]

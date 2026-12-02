@@ -16,7 +16,7 @@ DSH Mobile 是 DSH 插件 + Android 消费端：App 只读取 helper 状态并�
 6. **签名**。使用本项目专用 `keystore/` keystore（别名 `dshmobile`）；keystore 与密码已被 gitignore，不要写入文档或提交。
 7. **版本**。App 版本唯一来源是 `androidApp/module.yaml` 的 `versionName`/`versionCode`；改版本必须同步构建、测试与签名。
 8. **文件头注释**。`androidApp/src/**/*.kt` 与 `AndroidManifest.xml` 保留中文文件作用注释；新增/重命名文件时同步。
-9. **依赖克制**。不引入 Room、DataStore、Coil、Play Services、ML Kit；QR 扫描用 CameraX + ZXing，通知用 WorkManager，SSE 自写。
+9. **依赖克制**。不引入 Room、DataStore、Coil、Play Services、ML Kit；QR 扫描用 CameraX + ZXing，后台及时通知用前台服务保持 SSE、WorkManager 只做兜底轮询，SSE 自写。
 10. **网络边界**。仅 Tailscale HTTPS（开发期允许 localhost/局域网 HTTP）；不实现公网 Funnel、证书固定绕过或 VPN SDK。
 
 ## 构建与测试
