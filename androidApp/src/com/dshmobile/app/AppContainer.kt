@@ -66,6 +66,7 @@ class AppContainer(private val context: Context) {
 
     fun onForeground() {
         foreground = true
+        appScope.launch { repository.refreshAll() }
         stream.start(repository.state.value.stored.machines)
     }
 

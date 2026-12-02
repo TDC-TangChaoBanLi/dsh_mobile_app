@@ -43,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -241,15 +240,17 @@ fun InstanceScreen(
                         )
                         if (!pageVisible) {
                             Box(
-                                modifier = Modifier.fillMaxSize().background(Color(0xFF151517)),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.background),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(color = Color(0xFF4D6BFE))
+                                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                                     Spacer(Modifier.height(12.dp))
                                     Text(
                                         text = "正在加载 DSH…",
-                                        color = Color(0xFFF6F8FF),
+                                        color = MaterialTheme.colorScheme.onBackground,
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
                                 }

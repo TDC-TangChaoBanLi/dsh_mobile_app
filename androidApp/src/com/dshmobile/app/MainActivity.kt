@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        requestLegacyStoragePermission()
         handleIntent(intent)
         setContent {
             DshTheme {
@@ -70,6 +71,25 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Android 8/9 的公共下载目录需要写外部存储权限；Android 10 起使用 MediaStore，
+     * 不再申请。权限被拒绝时下载桥会退回到应用自己的外部目录并提示用户。
+     */
+    private fun requestLegacyStoragePermission() {
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) return
+        if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        requestPermissions(
+            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+            STORAGE_PERMISSION_REQUEST,
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -104,6 +124,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val STORAGE_PERMISSION_REQUEST = 200
+
         const val EXTRA_MACHINE_ID = "dsh.machineId"
         const val EXTRA_INSTANCE_ID = "dsh.instanceId"
         const val EXTRA_PAIR_LINK = "dsh.pairLink"

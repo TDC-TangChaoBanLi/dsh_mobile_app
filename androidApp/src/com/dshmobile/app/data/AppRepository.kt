@@ -77,8 +77,10 @@ class AppRepository(
             }
             val statuses = _state.value.statuses.toMutableMap()
             results.forEach { statuses[it.machineId] = it }
-            _state.value = _state.value.copy(statuses = statuses, refreshing = false)
+            _state.value = _state.value.copy(statuses = statuses)
         } finally {
+            // 取消或异常时也要落下刷新标记，否则下拉刷新会一直转圈。
+            _state.value = _state.value.copy(refreshing = false)
             refreshMutex.unlock()
         }
     }
@@ -86,10 +88,14 @@ class AppRepository(
     suspend fun refreshMachine(machineId: String) {
         val machine = _state.value.machine(machineId) ?: return
         _state.value = _state.value.copy(refreshing = true)
-        val snapshot = refreshMachineInternal(machine)
-        val statuses = _state.value.statuses.toMutableMap()
-        statuses[machineId] = snapshot
-        _state.value = _state.value.copy(statuses = statuses, refreshing = false)
+        try {
+            val snapshot = refreshMachineInternal(machine)
+            val statuses = _state.value.statuses.toMutableMap()
+            statuses[machineId] = snapshot
+            _state.value = _state.value.copy(statuses = statuses)
+        } finally {
+            _state.value = _state.value.copy(refreshing = false)
+        }
     }
 
     private suspend fun refreshMachineInternal(machine: MachineConfig): MachineSnapshot {

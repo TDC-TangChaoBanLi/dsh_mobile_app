@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.ContextWrapper
 import android.content.pm.ApplicationInfo
-import android.graphics.Color
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
@@ -39,13 +38,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import com.dshmobile.app.core.net.UrlPolicy
 
 /** 页面加载完成后等待多久再检查是否只有空白。 */
 private const val BLANK_PROBE_DELAY_MS = 5000L
+
+/** 页面加载完成后等待多久再检查视口和 CSS 锚点是否可用。 */
+private const val FEATURE_PROBE_DELAY_MS = 800L
 
 /** 最多保留多少条控制台错误用于诊断。 */
 private const val MAX_CONSOLE_ERRORS = 5
@@ -127,12 +131,19 @@ fun DshWebView(
     onDiagnostic: (WebViewDiagnostic) -> Unit = {},
 ) {
     val context = LocalContext.current
+    // WebView 自身在页面透明或过渡时会露出底色；跟随 App 主题，避免浅色主题下闪一块深色。
+    val pageBackground = MaterialTheme.colorScheme.background.toArgb()
     var webView by remember { mutableStateOf<WebView?>(null) }
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     var blankReported by remember { mutableStateOf(false) }
     val consoleErrors = remember { mutableListOf<String>() }
     val pageGeneration = remember { intArrayOf(0) }
     val loadedUrl = remember { arrayOfNulls<String>(1) }
+    // 首次加载要等 WebView 完成布局：0 尺寸下初始化的视口会让 100vh/100dvh 变成 0，
+    // 页面本身还能靠像素高度修正显示，但下拉菜单和对话框会因此塌缩成细条。
+    val loadStarted = remember { booleanArrayOf(false) }
+    val pendingUrl = remember { arrayOf(url) }
+    val downloadBridge = remember { arrayOfNulls<BlobDownloadBridge>(1) }
     val latestOnFinished by rememberUpdatedState(onPageFinished)
     val latestOnVisible by rememberUpdatedState(onPageVisible)
     val latestOnError by rememberUpdatedState(onHttpError)
@@ -244,9 +255,62 @@ fun DshWebView(
         }
     }
 
+    /**
+     * 等 WebView 有实际宽高后再开始加载。
+     *
+     * 页面在 0 尺寸上完成首次布局时，Android WebView 可能把视口单位缓存成 0，
+     * 之后即使控件变大也不会重新计算；只修 html/body 的高度无法恢复依赖
+     * `100dvh`、`100vh` 的菜单和对话框。先等布局就绪，从源头避免这种状态。
+     *
+     * @param view 当前 WebView。
+     */
+    fun ensureLoaded(view: WebView) {
+        if (loadStarted[0] || view.width <= 0 || view.height <= 0) return
+        loadStarted[0] = true
+        loadedUrl[0] = pendingUrl[0]
+        view.alpha = 0f
+        view.loadUrl(pendingUrl[0])
+    }
+
+    /**
+     * 检查 DSH 下拉菜单依赖的 CSS 锚点定位是否真的可用。
+     *
+     * 只读 `CSS.supports` 不够：有些 WebView 会声明支持但布局结果不正确。
+     * `WebViewViewportFix.probe` 会放置一个真实的锚点和面板并读取位置；
+     * 不可用时把结论交给诊断卡片，避免用户只看到“空白下拉框”。
+     *
+     * @param view 当前 WebView。
+     */
+    fun probeFeatures(view: WebView) {
+        WebViewViewportFix.probe(view) { state ->
+            if (state.anchorSupported || webView !== view) return@probe
+            val info = WebViewCompatibility.current(context)
+            report(
+                "下拉菜单可能无法显示",
+                buildString {
+                    append("DSH 的下拉菜单需要 CSS 锚点定位（Chrome 125 及以上）。")
+                    append('\n')
+                    append("当前 WebView：")
+                    append(info.label)
+                    if (state.userAgent.isNotBlank()) {
+                        append('\n')
+                        append("User-Agent：")
+                        append(state.userAgent)
+                    }
+                    append('\n')
+                    append("请更新 Android System WebView，或点“在浏览器中打开”。")
+                },
+                once = true,
+            )
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             CookieManager.getInstance().flush()
+            webView?.removeJavascriptInterface(BlobDownloadBridge.INTERFACE_NAME)
+            downloadBridge[0]?.closeAll()
+            downloadBridge[0] = null
             webView?.stopLoading()
             webView?.destroy()
             webView = null
@@ -301,13 +365,18 @@ fun DshWebView(
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.loadsImagesAutomatically = true
+                // 页面自带 width=device-width 的 viewport 声明：显式打开宽视口支持，
+                // 同时关闭“总览模式”，避免 WebView 把较宽的布局整体缩小后
+                // 让弹层看起来很小，也避免固定定位落在一个缩放过的坐标系里。
+                settings.useWideViewPort = true
+                settings.loadWithOverviewMode = false
                 settings.setSupportZoom(false)
                 settings.builtInZoomControls = false
                 settings.displayZoomControls = false
                 settings.mediaPlaybackRequiresUserGesture = false
                 settings.cacheMode = WebSettings.LOAD_DEFAULT
                 settings.allowFileAccess = false
-                setBackgroundColor(Color.parseColor("#151517"))
+                setBackgroundColor(pageBackground)
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -340,6 +409,15 @@ fun DshWebView(
                         // 有些 WebView 会把 100%/100vh 解析成 0；用像素高度修正后再做空白探测。
                         WebViewViewportFix.apply(current)
                         current.postDelayed({ WebViewViewportFix.apply(current) }, 300L)
+                        // 双指缩放只作用于右侧栏里的文档预览，不缩放整个 DSH 页面。
+                        DocumentPinchZoom.apply(current)
+                        // xterm 的自定义滚动需要滚轮事件，补一层单指上下滑动。
+                        TerminalTouchScroll.apply(current)
+                        // 设置等整屏对话框依赖布局视口；异常时用像素尺寸兜底。
+                        OverlayViewportFix.apply(current)
+                        // DSH 的下载链接是 blob: 地址，DownloadListener 收不到；用分块桥接保存。
+                        downloadBridge[0]?.install(current)
+                        current.postDelayed({ probeFeatures(current) }, FEATURE_PROBE_DELAY_MS)
                         val generation = ++pageGeneration[0]
                         current.postDelayed({
                             if (pageGeneration[0] != generation || webView !== current) {
@@ -425,17 +503,32 @@ fun DshWebView(
                 setDownloadListener(DownloadListener { downloadUrl, _, _, mimeType, _ ->
                     enqueueDownload(viewContext, downloadUrl, mimeType)
                 })
-                webView = this
+                // 必须在 loadUrl 之前挂载，页面脚本才能在点击 blob 链接时找到它。
+                val bridge = BlobDownloadBridge(viewContext)
+                bridge.attach(this)
+                downloadBridge[0] = bridge
+                val self: WebView = this
+                webView = self
                 alpha = 0f
-                loadedUrl[0] = url
-                loadUrl(url)
+                // 首帧布局完成后才能真正确定视口尺寸；如果此时已经完成布局，
+                // post 会立即补一次检查，避免依赖下一帧。
+                addOnLayoutChangeListener { changedView, left, top, right, bottom, _, _, _, _ ->
+                    if (right - left > 0 && bottom - top > 0) {
+                        ensureLoaded(changedView as WebView)
+                    }
+                }
+                post { ensureLoaded(self) }
             }
         },
         update = { view ->
             webView = view
-            // 只比较“请求加载的地址”，不能用 view.url 比较：
-            // DSH 收到 token 后会 303 到干净的地址，view.url 会变化并造成重复加载。
-            if (loadedUrl[0] != url) {
+            view.setBackgroundColor(pageBackground)
+            pendingUrl[0] = url
+            if (!loadStarted[0]) {
+                ensureLoaded(view)
+            } else if (loadedUrl[0] != url) {
+                // 只比较“请求加载的地址”，不能用 view.url 比较：
+                // DSH 收到 token 后会 303 到干净的地址，view.url 会变化并造成重复加载。
                 loadedUrl[0] = url
                 view.loadUrl(url)
             }

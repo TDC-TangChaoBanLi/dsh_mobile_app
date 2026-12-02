@@ -59,6 +59,10 @@ fun DashboardScreen(
     onMachineSettings: (String) -> Unit,
     onOpenTailscale: () -> Unit,
 ) {
+    // 进入仪表盘或从实例页返回时先拉一次状态，避免等下一个轮询周期才更新。
+    LaunchedEffect(Unit) {
+        onRefresh()
+    }
     LaunchedEffect(snapshot.stored.settings.refreshSeconds) {
         val seconds = snapshot.stored.settings.refreshSeconds.coerceIn(15, 300)
         while (isActive) {
@@ -99,19 +103,6 @@ fun DashboardScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val unreachable = snapshot.machines.filter { snapshot.statuses[it.id]?.reachable == false }
-                if (unreachable.isNotEmpty()) {
-                    item {
-                        SectionCard(title = "连接提示") {
-                            Text(
-                                text = "无法连接 ${unreachable.joinToString("、") { it.label }}。请确认手机已连接 Tailscale，并且 helper 正在运行。",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            TextButton(onClick = onOpenTailscale) { Text("打开 Tailscale") }
-                        }
-                    }
-                }
                 if (snapshot.machines.isEmpty()) {
                     item {
                         EmptyState(

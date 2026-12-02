@@ -43,6 +43,13 @@ class NotificationPolicyTest {
                 AppSettings(notifyInstanceStatus = true),
             ),
         )
+        // 离线是正常状态，即使打开上线提醒也不单独通知。
+        assertFalse(
+            NotificationPolicy.shouldNotify(
+                DshEvent(id = "5", type = "instance.offline"),
+                AppSettings(notifyInstanceStatus = true),
+            ),
+        )
     }
 
     @Test

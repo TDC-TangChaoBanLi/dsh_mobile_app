@@ -129,8 +129,8 @@ fun SettingsScreen(
                         enabled = settings.notificationsEnabled,
                     )
                     SettingSwitchRow(
-                        title = "实例上下线",
-                        description = "默认关闭，避免频繁提醒",
+                        title = "实例上线提醒",
+                        description = "默认关闭；实例离线属于正常状态，不会单独提醒",
                         checked = settings.notifyInstanceStatus,
                         onCheckedChange = { onUpdateSettings(settings.copy(notifyInstanceStatus = it)) },
                         enabled = settings.notificationsEnabled,
