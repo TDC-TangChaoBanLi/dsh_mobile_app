@@ -66,6 +66,7 @@ fun SettingsScreen(
     val settings = snapshot.stored.settings
     var showDefaultPicker by remember { mutableStateOf(false) }
     var showRefreshPicker by remember { mutableStateOf(false) }
+    var showCachePicker by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf<String?>(null) }
     val version = remember {
@@ -135,6 +136,13 @@ fun SettingsScreen(
                         title = "会话异常结束",
                         checked = settings.notifySessionError,
                         onCheckedChange = { onUpdateSettings(settings.copy(notifySessionError = it)) },
+                        enabled = settings.notificationsEnabled,
+                    )
+                    SettingSwitchRow(
+                        title = "等待你处理时提醒",
+                        description = "回答提问、审阅计划或等待授权时提醒",
+                        checked = settings.notifySessionWaiting,
+                        onCheckedChange = { onUpdateSettings(settings.copy(notifySessionWaiting = it)) },
                         enabled = settings.notificationsEnabled,
                     )
                     SettingSwitchRow(
@@ -217,6 +225,24 @@ fun SettingsScreen(
                             Text("自动刷新间隔", style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 "${settings.refreshSeconds} 秒",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text("更改", color = MaterialTheme.colorScheme.primary)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { showCachePicker = true }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("保留后台页面", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                if (settings.webViewCacheSize == 0) {
+                                    "不保留，返回实例时重新加载"
+                                } else {
+                                    "保留 ${settings.webViewCacheSize} 个页面，返回实例时不再重新加载"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -344,6 +370,42 @@ fun SettingsScreen(
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { showRefreshPicker = false }) { Text("关闭") } },
+        )
+    }
+
+    if (showCachePicker) {
+        AlertDialog(
+            onDismissRequest = { showCachePicker = false },
+            title = { Text("保留后台页面") },
+            text = {
+                Column {
+                    Text(
+                        "离开实例页后在后台保留最近的 WebView 页面，返回时直接恢复，不再重新加载。数量越多占用内存越多。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    listOf(0, 1, 2, 3, 4).forEach { count ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                onUpdateSettings(settings.copy(webViewCacheSize = count))
+                                showCachePicker = false
+                            }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = settings.webViewCacheSize == count,
+                                onClick = {
+                                    onUpdateSettings(settings.copy(webViewCacheSize = count))
+                                    showCachePicker = false
+                                },
+                            )
+                            Text(if (count == 0) "不保留" else "保留 $count 个页面")
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showCachePicker = false }) { Text("关闭") } },
         )
     }
 

@@ -56,6 +56,8 @@ data class DshEvent(
     val instanceName: String? = null,
     val sessionId: String? = null,
     val reason: String? = null,
+    /** 等待用户处理时对应的工具名，例如 bash。 */
+    val toolName: String? = null,
 )
 
 @Serializable
@@ -79,8 +81,11 @@ data class AppSettings(
     val notificationsEnabled: Boolean = true,
     val notifySessionCompleted: Boolean = true,
     val notifySessionError: Boolean = true,
+    val notifySessionWaiting: Boolean = true,
     val notifyInstanceStatus: Boolean = false,
     val refreshSeconds: Int = 30,
+    /** 离开实例页后保留的 WebView 页面数量；0 表示不保留。 */
+    val webViewCacheSize: Int = 2,
     val openDefaultOnLaunch: Boolean = true,
     val defaultInstanceKey: String? = null,
 )

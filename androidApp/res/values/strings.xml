@@ -13,6 +13,11 @@
     <string name="notification_session_completed_body">%1$s · 会话 %2$s</string>
     <string name="notification_session_error_title">会话异常结束</string>
     <string name="notification_session_error_body">%1$s · %2$s</string>
+    <string name="notification_session_waiting_title">会话需要你处理</string>
+    <string name="notification_session_waiting_question_title">等待你回答问题</string>
+    <string name="notification_session_waiting_plan_title">计划待你审阅</string>
+    <string name="notification_session_waiting_approval_title">等待你授权</string>
+    <string name="notification_session_waiting_body">%1$s · 会话 %2$s</string>
     <string name="notification_instance_online_title">实例已上线</string>
     <string name="notification_instance_offline_title">实例已离线</string>
     <string name="notification_instance_body">%1$s · %2$s</string>

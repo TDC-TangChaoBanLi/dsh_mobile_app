@@ -46,6 +46,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.dshmobile.app.feature.dashboard.DashboardScreen
 import com.dshmobile.app.feature.instance.InstanceScreen
+import com.dshmobile.app.feature.instance.InstanceTitle
+import com.dshmobile.app.feature.instance.WebViewCache
 import com.dshmobile.app.feature.pair.PairScreen
 import com.dshmobile.app.feature.settings.MachineEditorScreen
 import com.dshmobile.app.feature.settings.SettingsScreen
@@ -58,6 +60,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val container: AppContainer
         get() = (application as DshApplication).container
+    private val webViewCache = WebViewCache()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,10 +70,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             DshTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    AppRoot(container)
+                    AppRoot(container, webViewCache)
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        webViewCache.close()
+        super.onDestroy()
     }
 
     /**
@@ -134,13 +142,17 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-private fun AppRoot(container: AppContainer) {
+private fun AppRoot(container: AppContainer, webViewCache: WebViewCache) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val nav = rememberNavController()
     val snapshot by container.repository.state.collectAsStateWithLifecycle()
     val watchError by container.watchError.collectAsStateWithLifecycle()
     val pendingPairLink by container.pendingPairLink.collectAsStateWithLifecycle()
+    val webViewCacheSize = snapshot.stored.settings.webViewCacheSize.coerceIn(0, 4)
+    val machineIds = snapshot.machines.map { it.id }.toSet()
+    LaunchedEffect(webViewCacheSize) { webViewCache.resize(webViewCacheSize) }
+    LaunchedEffect(machineIds) { webViewCache.retainMachines(machineIds) }
     var pairBusy by remember { mutableStateOf(false) }
     var pairError by remember { mutableStateOf<String?>(null) }
     var didInitialNavigation by rememberSaveable { mutableStateOf(false) }
@@ -150,15 +162,10 @@ private fun AppRoot(container: AppContainer) {
         ActivityResultContracts.RequestPermission(),
     ) { }
 
-    LaunchedEffect(Unit) {
-        container.deepLinks.collect { link ->
-            nav.navigate("instance/${link.machineId}/${link.instanceId}") { launchSingleTop = true }
-            container.deepLinks.resetReplayCache()
-        }
-    }
-
     LaunchedEffect(snapshot.loading, snapshot.machines.size, snapshot.statuses.size) {
-        if (snapshot.loading || snapshot.machines.isEmpty()) return@LaunchedEffect
+        if (snapshot.loading || snapshot.secureError != null || snapshot.machines.isEmpty()) {
+            return@LaunchedEffect
+        }
         if (!requestedNotifications && Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -166,19 +173,17 @@ private fun AppRoot(container: AppContainer) {
             requestedNotifications = true
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        if (!didInitialNavigation && snapshot.statuses.size >= snapshot.machines.size) {
+        if (!didInitialNavigation &&
+            container.deepLinks.replayCache.isEmpty() &&
+            container.pendingPairLink.value == null &&
+            snapshot.statuses.size >= snapshot.machines.size
+        ) {
             didInitialNavigation = true
             val default = snapshot.defaultInstance()
             if (snapshot.stored.settings.openDefaultOnLaunch && default != null) {
                 nav.navigate("instance/${default.machineId}/${default.id}") { launchSingleTop = true }
             }
         }
-    }
-
-    LaunchedEffect(pendingPairLink) {
-        val link = pendingPairLink ?: return@LaunchedEffect
-        container.pendingPairLink.value = null
-        nav.navigate("pair?link=${Uri.encode(link)}") { launchSingleTop = true }
     }
 
     if (snapshot.loading) {
@@ -208,6 +213,22 @@ private fun AppRoot(container: AppContainer) {
             }
         }
         return
+    }
+
+    // 深链导航必须等 NavHost 进入组合：冷启动时状态还在加载，NavController 尚未挂上
+    // 导航图，提前 navigate 会直接抛异常并让 App 退出。
+    LaunchedEffect(Unit) {
+        container.deepLinks.collect { link ->
+            didInitialNavigation = true
+            nav.navigate("instance/${link.machineId}/${link.instanceId}") { launchSingleTop = true }
+            container.deepLinks.resetReplayCache()
+        }
+    }
+
+    LaunchedEffect(pendingPairLink) {
+        val link = pendingPairLink ?: return@LaunchedEffect
+        container.pendingPairLink.value = null
+        nav.navigate("pair?link=${Uri.encode(link)}") { launchSingleTop = true }
     }
 
     NavHost(navController = nav, startDestination = "dashboard") {
@@ -284,6 +305,7 @@ private fun AppRoot(container: AppContainer) {
                 onClearData = {
                     scope.launch {
                         container.clearAllData()
+                        webViewCache.clear()
                         nav.popBackStack("dashboard", inclusive = false)
                     }
                 },
@@ -325,8 +347,16 @@ private fun AppRoot(container: AppContainer) {
             val machine = snapshot.machine(machineId)
             val instance = snapshot.instance(machineId, instanceId)
             InstanceScreen(
-                title = instance?.name ?: machine?.label ?: "DSH",
+                title = InstanceTitle.format(
+                    instanceName = instance?.name,
+                    machineLabel = machine?.label,
+                    baseUrl = machine?.baseUrl,
+                    tailnetHost = snapshot.statuses[machineId]?.info?.tailnetHost,
+                ),
                 baseUrl = machine?.baseUrl.orEmpty(),
+                sessionKey = "$machineId/$instanceId",
+                webViewCache = webViewCache,
+                webViewCacheSize = webViewCacheSize,
                 permanentUrl = instance?.permanentUrl,
                 resolveAccess = { container.repository.resolveAccess(machineId, instanceId) },
                 onBack = { nav.popBackStack() },

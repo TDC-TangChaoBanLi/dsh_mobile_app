@@ -88,8 +88,9 @@ object TerminalTouchScroll {
     scrollTarget(gesture.terminal).dispatchEvent(new WheelEvent('wheel', {
       bubbles: true,
       cancelable: true,
-      // 手指向下滑看更早的历史，对应滚轮向上滚（deltaY 为负）。
-      deltaY: -delta,
+      // 手指向下滑看更早的历史。Android WebView 会对合成的 wheel 事件再做一次
+      // 方向处理，这里直接使用手指位移方向，避免真机上上下滚动反向。
+      deltaY: delta,
       deltaMode: 0,
       clientX: touch.clientX,
       clientY: touch.clientY

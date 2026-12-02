@@ -53,6 +53,14 @@ class NotificationPolicyTest {
     }
 
     @Test
+    fun waitingNotificationsFollowTheirOwnSwitch() {
+        val waiting = DshEvent(id = "w", type = "session.waiting", reason = "question")
+        assertTrue(NotificationPolicy.shouldNotify(waiting, AppSettings()))
+        assertFalse(NotificationPolicy.shouldNotify(waiting, AppSettings(notifySessionWaiting = false)))
+        assertFalse(NotificationPolicy.shouldNotify(waiting, AppSettings(notificationsEnabled = false)))
+    }
+
+    @Test
     fun shortSessionAndAnomalyText() {
         assertEquals("12345678", NotificationPolicy.shortSession("1234567890"))
         assertEquals("abc", NotificationPolicy.shortSession("abc"))

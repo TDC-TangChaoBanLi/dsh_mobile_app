@@ -62,21 +62,47 @@ fun InstanceScreen(
     title: String,
     baseUrl: String,
     permanentUrl: String?,
+    sessionKey: String,
+    webViewCache: WebViewCache,
+    webViewCacheSize: Int,
     resolveAccess: suspend () -> String?,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    var reloadKey by remember { mutableIntStateOf(0) }
-    var state by remember { mutableStateOf<AccessState>(AccessState.Loading) }
-    var unauthorizedRetries by remember { mutableIntStateOf(0) }
-    var currentUrl by remember { mutableStateOf<String?>(null) }
-    var diagnostic by remember { mutableStateOf<WebViewDiagnostic?>(null) }
-    var pageVisible by remember { mutableStateOf(false) }
+    val cachedSession = remember(sessionKey, webViewCacheSize) {
+        if (webViewCacheSize > 0) webViewCache.peek(sessionKey) else null
+    }
+    val reusableSession = cachedSession?.url?.isNotBlank() == true
+    var reloadKey by remember(sessionKey) { mutableIntStateOf(0) }
+    var state by remember(sessionKey) {
+        mutableStateOf<AccessState>(
+            if (reusableSession) AccessState.Ready(cachedSession!!.url) else AccessState.Loading,
+        )
+    }
+    var unauthorizedRetries by remember(sessionKey) { mutableIntStateOf(0) }
+    var currentUrl by remember(sessionKey) {
+        mutableStateOf(if (reusableSession) cachedSession!!.url else null)
+    }
+    var diagnostic by remember(sessionKey) { mutableStateOf<WebViewDiagnostic?>(null) }
+    var pageBroken by remember(sessionKey) { mutableStateOf(false) }
+    var pageVisible by remember(sessionKey) {
+        mutableStateOf(if (reusableSession) cachedSession!!.pageVisible else false)
+    }
     val webViewInfo = remember(context) { WebViewCompatibility.current(context) }
     // 浏览器兜底优先用永久入口：它不依赖当前 token，过期后会自动换新。
     val browserUrl = permanentUrl?.takeIf { it.isNotBlank() } ?: currentUrl
 
+    LaunchedEffect(state) {
+        if (state is AccessState.Error) webViewCache.remove(sessionKey)
+    }
+
     LaunchedEffect(reloadKey) {
+        if (reloadKey == 0 && reusableSession) {
+            state = AccessState.Ready(cachedSession!!.url)
+            currentUrl = cachedSession.url
+            pageVisible = cachedSession.pageVisible
+            return@LaunchedEffect
+        }
         state = AccessState.Loading
         diagnostic = null
         pageVisible = false
@@ -111,12 +137,14 @@ fun InstanceScreen(
     /** 用户主动重试：清空自动重试计数并重新取 token。 */
     fun manualReload() {
         unauthorizedRetries = 0
+        pageBroken = false
         reloadKey += 1
     }
 
     /** token 失效时自动重新取一次；连续失败后给出可见错误。 */
     fun retryWithToken() {
         if (unauthorizedRetries >= 2) {
+            pageBroken = true
             state = AccessState.Error("会话凭据已失效，请重新配对机器。")
             return
         }
@@ -218,25 +246,51 @@ fun InstanceScreen(
                         DshWebView(
                             url = current.url,
                             baseUrl = baseUrl,
+                            sessionKey = sessionKey,
+                            cache = webViewCache,
+                            cacheSize = webViewCacheSize,
+                            reloadKey = reloadKey,
+                            cacheOnDispose = !pageBroken,
                             modifier = Modifier.fillMaxSize(),
-                            onPageVisible = { pageVisible = true },
+                            onPageVisible = {
+                                pageVisible = true
+                                // 页面已经真正渲染出来，之前的空白/超时诊断不再阻止缓存。
+                                pageBroken = false
+                            },
                             onHttpError = { code ->
                             when {
                                 code == 401 -> retryWithToken()
-                                code == 403 -> state = AccessState.Error(
-                                    "服务端拒绝了此域名（403）。请确认插件已写入 " +
-                                        "connection.trustedHosts，或让 DSH 以 --trusted-host <tailnet 域名> 启动。",
-                                )
-                                code == -1 -> state = AccessState.Error(
-                                    "TLS 证书校验失败。请检查 Tailscale HTTPS 证书。",
-                                )
-                                code in 500..599 -> state = AccessState.Error(
-                                    "DSH 服务暂时不可用（HTTP $code）。",
-                                )
-                                code > 0 -> state = AccessState.Error("页面返回 HTTP $code。")
+                                code == 403 -> {
+                                    pageBroken = true
+                                    state = AccessState.Error(
+                                        "服务端拒绝了此域名（403）。请确认插件已写入 " +
+                                            "connection.trustedHosts，或让 DSH 以 --trusted-host <tailnet 域名> 启动。",
+                                    )
+                                }
+                                code == -1 -> {
+                                    pageBroken = true
+                                    state = AccessState.Error(
+                                        "TLS 证书校验失败。请检查 Tailscale HTTPS 证书。",
+                                    )
+                                }
+                                code in 500..599 -> {
+                                    pageBroken = true
+                                    state = AccessState.Error(
+                                        "DSH 服务暂时不可用（HTTP $code）。",
+                                    )
+                                }
+                                code > 0 -> {
+                                    pageBroken = true
+                                    state = AccessState.Error("页面返回 HTTP $code。")
+                                }
                             }
                         },
-                            onDiagnostic = { diagnostic = it },
+                            onDiagnostic = { info ->
+                                diagnostic = info
+                                // 菜单兼容性提示不代表页面不可复用；其他诊断（空白、TLS、
+                                // 渲染进程退出等）不缓存，避免下次进入直接看到坏页面。
+                                if (!info.title.contains("下拉菜单")) pageBroken = true
+                            },
                         )
                         if (!pageVisible) {
                             Box(

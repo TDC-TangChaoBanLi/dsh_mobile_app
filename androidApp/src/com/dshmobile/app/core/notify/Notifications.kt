@@ -54,6 +54,22 @@ class AndroidEventNotifier(private val context: Context) : EventNotifier {
                 )
                 channel = CHANNEL_SESSIONS
             }
+            "session.waiting" -> {
+                title = context.getString(
+                    when (event.reason) {
+                        "question" -> R.string.notification_session_waiting_question_title
+                        "plan" -> R.string.notification_session_waiting_plan_title
+                        "approval" -> R.string.notification_session_waiting_approval_title
+                        else -> R.string.notification_session_waiting_title
+                    },
+                )
+                body = context.getString(
+                    R.string.notification_session_waiting_body,
+                    instanceName,
+                    NotificationPolicy.shortSession(event.sessionId),
+                )
+                channel = CHANNEL_SESSIONS
+            }
             "instance.online" -> {
                 title = context.getString(R.string.notification_instance_online_title)
                 body = context.getString(R.string.notification_instance_body, machine.label, instanceName)

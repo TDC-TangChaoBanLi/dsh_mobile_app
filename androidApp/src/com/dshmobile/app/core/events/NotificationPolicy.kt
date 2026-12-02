@@ -12,6 +12,7 @@ object NotificationPolicy {
         return when (event.type) {
             "session.completed" -> settings.notifySessionCompleted
             "session.anomaly" -> settings.notifySessionError
+            "session.waiting" -> settings.notifySessionWaiting
             // 离线是正常状态，只在实例上线时提醒，避免反复打扰。
             "instance.online" -> settings.notifyInstanceStatus
             "instance.offline" -> false

@@ -46,8 +46,8 @@ settings:
     compileSdk: 37
     minSdk: 26
     targetSdk: 37
-    versionCode: 13
-    versionName: "0.2.2"
+    versionCode: 17
+    versionName: "0.2.6"
     resourcePackaging:
       excludes:
         - META-INF/{AL2.0,LGPL2.1}
