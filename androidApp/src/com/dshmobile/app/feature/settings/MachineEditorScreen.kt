@@ -48,6 +48,8 @@ fun MachineEditorScreen(
     onRenameMachine: (String, String) -> Unit,
     onSetInstancePref: (String, String, String?, Int?) -> Unit,
     onRemoveMachine: (String) -> Unit,
+    onSetActiveEndpoint: (String, String) -> Unit = { _, _ -> },
+    onUpdateAuth: (String, String?, String?) -> Unit = { _, _, _ -> },
 ) {
     val machine = snapshot.machine(machineId)
     val status = snapshot.statuses[machineId]
@@ -95,6 +97,83 @@ fun MachineEditorScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+            if (machine != null && machine.endpoints.isNotEmpty()) {
+                item {
+                    SectionCard(
+                        title = "连接入口",
+                        description = "同一台机器可以有多个入口；切换入口不需要重新扫码。",
+                    ) {
+                        machine.endpoints.forEach { endpoint ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = endpoint.label.ifBlank { endpoint.provider.ifBlank { endpoint.id } },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        text = endpoint.baseUrl,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (endpoint.id == machine.activeEndpointId) {
+                                    Text(
+                                        text = "当前",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                } else {
+                                    TextButton(onClick = { onSetActiveEndpoint(machineId, endpoint.id) }) {
+                                        Text("设为当前")
+                                    }
+                                }
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+            if (machine != null) {
+                item {
+                    SectionCard(
+                        title = "网关登录",
+                        description = "密码只在首次添加或重置后输入；App 会加密保存。",
+                    ) {
+                        var authUser by remember(machine.id, machine.authUser) {
+                            mutableStateOf(machine.authUser ?: "dsh")
+                        }
+                        var authPassword by remember(machine.id) { mutableStateOf("") }
+                        OutlinedTextField(
+                            value = authUser,
+                            onValueChange = { authUser = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("用户名") },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = authPassword,
+                            onValueChange = { authPassword = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("新密码（留空则不变）") },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row {
+                            Spacer(Modifier.weight(1f))
+                            TextButton(
+                                onClick = {
+                                    onUpdateAuth(machineId, authUser.trim().ifBlank { null }, authPassword)
+                                    authPassword = ""
+                                },
+                            ) { Text("保存并重试") }
+                        }
+                    }
                 }
             }
             item {

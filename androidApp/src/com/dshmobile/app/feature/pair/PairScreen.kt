@@ -48,16 +48,18 @@ fun PairScreen(
     busy: Boolean,
     error: String?,
     onBack: () -> Unit,
-    onSubmit: (String) -> Unit,
+    onSubmit: (String, String?, String?) -> Unit,
 ) {
     val context = LocalContext.current
     var text by rememberSaveable { mutableStateOf(initialLink.orEmpty()) }
+    var authUser by rememberSaveable { mutableStateOf("dsh") }
+    var authPassword by rememberSaveable { mutableStateOf("") }
 
     fun submit(value: String = text) {
         val trimmed = value.trim()
         if (trimmed.isEmpty()) return
         text = trimmed
-        onSubmit(trimmed)
+        onSubmit(trimmed, authUser.trim().ifBlank { null }, authPassword.ifBlank { null })
     }
 
     Scaffold(
@@ -102,6 +104,24 @@ fun PairScreen(
                     imeAction = ImeAction.Go,
                 ),
             )
+            OutlinedTextField(
+                value = authUser,
+                onValueChange = { authUser = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("网关用户名") },
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = authPassword,
+                onValueChange = { authPassword = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("网关密码（未启用可留空）") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Go,
+                ),
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(
                     onClick = {
@@ -134,7 +154,7 @@ fun PairScreen(
                 )
             } else if (text.isNotBlank()) {
                 Text(
-                    "链接需要形如 https://host/p/<密钥>/ 的永久入口。",
+                    "链接需要形如 https://host/dsh/v1/p/<密钥>/ 的永久入口。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -148,7 +168,7 @@ fun PairScreen(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "手机需要先连接与电脑相同的 Tailscale 账号。配对密钥只保存在本机加密存储中。",
+                "Tailscale 内网入口需要先连接同一账号；公网入口不需要。网关密码只会在首次添加时输入一次，并保存在本机加密存储中。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

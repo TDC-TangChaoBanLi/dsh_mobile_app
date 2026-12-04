@@ -29,7 +29,10 @@ class EventStream(
      * @param machines 当前需要订阅的机器列表。
      */
     fun ensure(machines: List<MachineConfig>) {
-        val key = machines.map { "${it.id}\u0000${it.baseUrl}\u0000${it.secret.hashCode()}" }
+        val key = machines.map {
+            val endpoints = it.endpoints.joinToString("|") { endpoint -> "${endpoint.id}:${endpoint.baseUrl}" }
+            "${it.id}\u0000${it.activeEndpointId}\u0000$endpoints\u0000${it.secret.hashCode()}"
+        }
         synchronized(lock) {
             if (key == machineKey && jobs.isNotEmpty()) return
             machineKey = key
@@ -61,16 +64,28 @@ class EventStream(
         var backoff = 1000L
         while (scope.isActive) {
             val since = repository.state.value.stored.cursors[machine.id]
-            try {
-                api.stream(machine, since) { event ->
-                    scope.launch { repository.ingestEvent(machine, event) }
-                }
-                backoff = 1000L
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                // 记录失败后会退避重连；后台服务仍会保持进程存活。
+            val endpoints = machine.endpoints.ifEmpty {
+                listOf(com.dshmobile.app.core.model.MachineEndpoint(id = "legacy", baseUrl = machine.baseUrl))
             }
+            val ordered = buildList {
+                endpoints.firstOrNull { it.id == machine.activeEndpointId }?.let { add(it) }
+                endpoints.filterNot { it.id == machine.activeEndpointId }.forEach { add(it) }
+            }
+            var connected = false
+            for (endpoint in ordered) {
+                if (!scope.isActive) break
+                try {
+                    api.stream(machine.copy(baseUrl = endpoint.baseUrl), since) { event ->
+                        scope.launch { repository.ingestEvent(machine, event) }
+                    }
+                    connected = true
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // 当前入口失败，尝试下一个入口。
+                }
+            }
+            if (connected) backoff = 1000L
             delay(backoff)
             backoff = (backoff * 2).coerceAtMost(60_000L)
         }

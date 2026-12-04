@@ -18,6 +18,7 @@ import android.view.View
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
+import android.webkit.HttpAuthHandler
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
@@ -130,6 +131,9 @@ fun DshWebView(
     cacheSize: Int,
     reloadKey: Int,
     cacheOnDispose: Boolean,
+    allowedOrigins: Set<String> = emptySet(),
+    authUser: String? = null,
+    authPassword: String? = null,
     modifier: Modifier = Modifier,
     onPageFinished: () -> Unit = {},
     onPageVisible: () -> Unit = {},
@@ -165,6 +169,9 @@ fun DshWebView(
     val latestOnError by rememberUpdatedState(onHttpError)
     val latestOnDiagnostic by rememberUpdatedState(onDiagnostic)
     val latestBaseUrl by rememberUpdatedState(baseUrl)
+    val latestAllowedOrigins by rememberUpdatedState(allowedOrigins)
+    val latestAuthUser by rememberUpdatedState(authUser)
+    val latestAuthPassword by rememberUpdatedState(authPassword)
     val latestCacheSize by rememberUpdatedState(cacheSize)
     val latestCacheOnDispose by rememberUpdatedState(cacheOnDispose)
     if (cachedSession != null) {
@@ -451,9 +458,28 @@ fun DshWebView(
                 request: WebResourceRequest?,
             ): Boolean {
                 val target = request?.url?.toString() ?: return false
-                if (UrlPolicy.sameInstance(target, latestBaseUrl)) return false
+                if (UrlPolicy.sameInstance(target, latestBaseUrl, latestAllowedOrigins)) return false
                 openExternal(viewContext, target)
                 return true
+            }
+
+            override fun onReceivedHttpAuthRequest(
+                view: WebView?,
+                handler: HttpAuthHandler?,
+                host: String?,
+                realm: String?,
+            ) {
+                val user = latestAuthUser
+                val password = latestAuthPassword
+                val allowedHosts = buildSet {
+                    Uri.parse(latestBaseUrl).host?.let { add(it) }
+                    latestAllowedOrigins.forEach { origin -> Uri.parse(origin).host?.let { add(it) } }
+                }
+                if (!user.isNullOrBlank() && password != null && host != null && host in allowedHosts) {
+                    handler?.proceed(user, password)
+                } else {
+                    handler?.cancel()
+                }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -602,6 +628,7 @@ fun DshWebView(
                 val view = WebView(viewContext)
                 applyBaseSettings(view, viewContext)
                 installClients(view, viewContext)
+                prefillHttpAuth(view, pendingUrl[0], latestAuthUser, latestAuthPassword)
                 // 必须在 loadUrl 之前挂载，页面脚本才能在点击 blob 链接时找到它。
                 val bridge = BlobDownloadBridge(viewContext)
                 bridge.attach(view)
@@ -625,6 +652,7 @@ fun DshWebView(
         update = { view ->
             webView = view
             view.setBackgroundColor(pageBackground)
+            prefillHttpAuth(view, url, latestAuthUser, latestAuthPassword)
             pendingUrl[0] = url
             if (!loadStarted[0]) {
                 ensureLoaded(view)
@@ -646,6 +674,13 @@ fun DshWebView(
             }
         },
     )
+}
+
+/** 预填 Basic Auth，减少 WebView 对子资源再次弹窗。 */
+private fun prefillHttpAuth(view: WebView, url: String, user: String?, password: String?) {
+    if (user.isNullOrBlank() || password == null) return
+    val host = Uri.parse(url).host ?: return
+    view.setHttpAuthUsernamePassword(host, "DSH Mobile", user, password)
 }
 
 /** 从 Compose 的 Context 包装层中取出 Activity。 */

@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dshmobile.app.R
+import com.dshmobile.app.core.net.UrlPolicy
 import com.dshmobile.app.core.util.VpnStatus
 
 private sealed interface AccessState {
@@ -67,6 +68,8 @@ fun InstanceScreen(
     webViewCacheSize: Int,
     resolveAccess: suspend () -> String?,
     onBack: () -> Unit,
+    authUser: String? = null,
+    authPassword: String? = null,
 ) {
     val context = LocalContext.current
     val cachedSession = remember(sessionKey, webViewCacheSize) {
@@ -116,7 +119,7 @@ fun InstanceScreen(
         val readyUrl = url?.takeIf { it.isNotBlank() }
         if (readyUrl == null) {
             currentUrl = null
-            state = AccessState.Error("无法获取实例 token。请检查 Tailscale 与 helper 状态。")
+            state = AccessState.Error("无法获取实例 token。请检查网络、网关和 helper 状态。")
             return@LaunchedEffect
         }
         currentUrl = readyUrl
@@ -210,10 +213,14 @@ fun InstanceScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = if (VpnStatus.isVpnActive(context)) {
-                            "VPN 已连接；请确认 helper 正在运行，且插件已完成 trusted-host 配置。"
+                        text = if (baseUrl.contains(".ts.net")) {
+                            if (VpnStatus.isVpnActive(context)) {
+                                "VPN 已连接；请确认 helper 正在运行，且插件已完成 trusted-host 配置。"
+                            } else {
+                                "当前是 Tailscale 内网入口，请先打开 Tailscale 并登录同一账号。"
+                            }
                         } else {
-                            "手机当前没有活动的 VPN。请先打开 Tailscale 并登录同一账号。"
+                            "请确认 Caddy 网关正在运行、网关密码正确，并且公网隧道可达。"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -227,18 +234,20 @@ fun InstanceScreen(
                         Spacer(Modifier.height(8.dp))
                     }
                     Button(onClick = { manualReload() }) { Text("重试") }
-                    TextButton(onClick = {
-                        val opened = VpnStatus.openTailscale(context)
-                        if (!opened) {
-                            runCatching {
-                                val intent = Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://tailscale.com/download/android"),
-                                )
-                                context.startActivity(intent)
+                    if (baseUrl.contains(".ts.net")) {
+                        TextButton(onClick = {
+                            val opened = VpnStatus.openTailscale(context)
+                            if (!opened) {
+                                runCatching {
+                                    val intent = Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://tailscale.com/download/android"),
+                                    )
+                                    context.startActivity(intent)
+                                }
                             }
-                        }
-                    }) { Text("打开 Tailscale") }
+                        }) { Text("打开 Tailscale") }
+                    }
                 }
 
                 is AccessState.Ready -> key(reloadKey) {
@@ -251,6 +260,9 @@ fun InstanceScreen(
                             cacheSize = webViewCacheSize,
                             reloadKey = reloadKey,
                             cacheOnDispose = !pageBroken,
+                            allowedOrigins = setOfNotNull(UrlPolicy.origin(current.url)),
+                            authUser = authUser,
+                            authPassword = authPassword,
                             modifier = Modifier.fillMaxSize(),
                             onPageVisible = {
                                 pageVisible = true

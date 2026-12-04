@@ -19,14 +19,25 @@ object UrlPolicy {
         "$scheme://$authority"
     }.getOrNull()
 
-    fun sameInstance(target: String, baseUrl: String): Boolean = runCatching {
+    fun sameInstance(
+        target: String,
+        baseUrl: String,
+        allowedOrigins: Set<String> = emptySet(),
+    ): Boolean = runCatching {
         val targetUri = URI(target)
         val baseUri = URI(baseUrl)
         val targetHost = targetUri.host?.lowercase() ?: return false
         val baseHost = baseUri.host?.lowercase() ?: return false
-        if (targetHost != baseHost) return false
-        // DSH cookies are authority-bound, and helper redirects to another port
-        // on the same tailnet host; keep that host in the WebView.
-        true
+        val targetScheme = targetUri.scheme?.lowercase() ?: return false
+        val baseScheme = baseUri.scheme?.lowercase() ?: return false
+        if (targetScheme != baseScheme) return false
+        if (targetScheme != "https" && targetHost != "127.0.0.1" && targetHost != "localhost") return false
+
+        // 同一 Host 的不同端口允许：Tailscale/网关的 helper 和实例可能在不同端口。
+        if (targetHost == baseHost) return true
+
+        // 跨 Host 时只允许 helper 明确返回的实例 origin。
+        val targetOrigin = origin(target) ?: return false
+        allowedOrigins.any { origin(it) == targetOrigin }
     }.getOrDefault(false)
 }

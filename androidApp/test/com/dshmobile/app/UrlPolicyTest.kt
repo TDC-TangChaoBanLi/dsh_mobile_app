@@ -25,4 +25,22 @@ class UrlPolicyTest {
     fun differentHostOpensExternally() {
         assertFalse(UrlPolicy.sameInstance("https://example.com", "https://host.ts.net"))
     }
+
+    @Test
+    fun allowsExplicitCrossHostInstanceOrigin() {
+        assertTrue(
+            UrlPolicy.sameInstance(
+                "https://dsh.example.com/dsh/v1/?token=x",
+                "https://helper.example.com/dsh/v1/p",
+                setOf("https://dsh.example.com"),
+            ),
+        )
+        assertFalse(
+            UrlPolicy.sameInstance(
+                "https://evil.example.com",
+                "https://helper.example.com/dsh/v1/p",
+                setOf("https://dsh.example.com"),
+            ),
+        )
+    }
 }

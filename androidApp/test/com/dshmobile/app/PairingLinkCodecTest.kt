@@ -56,4 +56,12 @@ class PairingLinkCodecTest {
             PairingLinkCodec.parse("https://user@host.ts.net/p/$secret/")
         }
     }
+
+    @Test
+    fun parsesSinglePortHelperPath() {
+        val target = PairingLinkCodec.parse("https://host.ts.net/dsh/v1/p/${"a".repeat(43)}/")
+        assertEquals("https://host.ts.net/dsh/v1/p", target.baseUrl)
+        assertEquals("/dsh/v1/p", target.basePath)
+        assertEquals("a".repeat(43), target.secret)
+    }
 }

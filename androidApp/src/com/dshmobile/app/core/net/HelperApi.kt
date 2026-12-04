@@ -22,6 +22,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
+import java.util.Base64
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
@@ -95,7 +96,7 @@ class HttpHelperApi(
             ?: throw HelperException(HelperErrorKind.NETWORK, "机器地址无效")
         val request = Request.Builder()
             .url(url)
-            .header("Authorization", "Bearer ${machine.secret}")
+            .apply { authHeaders(machine).forEach { (name, value) -> header(name, value) } }
             .header("Accept", "text/event-stream")
             .build()
         // helper 每 15 秒发送一次心跳；120 秒收不到任何数据说明连接已经失效，
@@ -154,7 +155,7 @@ class HttpHelperApi(
             ?: throw HelperException(HelperErrorKind.NETWORK, "机器地址无效")
         val request = Request.Builder()
             .url(url)
-            .header("Authorization", "Bearer ${machine.secret}")
+            .apply { authHeaders(machine).forEach { (name, value) -> header(name, value) } }
             .build()
         return withContext(io) {
             try {
@@ -173,6 +174,20 @@ class HttpHelperApi(
             } catch (error: IOException) {
                 throw HelperException(HelperErrorKind.NETWORK, "无法连接 helper", error)
             }
+        }
+    }
+
+    private fun authHeaders(machine: MachineConfig): Map<String, String> {
+        val user = machine.authUser
+        val password = machine.authPassword
+        return if (!user.isNullOrBlank() && password != null) {
+            val token = Base64.getEncoder().encodeToString("$user:$password".toByteArray(Charsets.UTF_8))
+            mapOf(
+                "Authorization" to "Basic $token",
+                "X-DSH-Mobile-Secret" to machine.secret,
+            )
+        } else {
+            mapOf("Authorization" to "Bearer ${machine.secret}")
         }
     }
 

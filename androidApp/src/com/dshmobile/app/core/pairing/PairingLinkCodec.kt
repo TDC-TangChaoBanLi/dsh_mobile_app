@@ -1,5 +1,5 @@
 /**
- * 文件作用：解析插件卡片上的配对永久链接，拒绝非法路径、查询参数与过短密钥。
+ * 文件作用：解析插件卡片上的配对永久链接，支持 /dsh/v1/p/<secret>/ 和旧 /p/<secret>/。
  */
 package com.dshmobile.app.core.pairing
 
@@ -11,11 +11,11 @@ data class PairingTarget(
     val host: String,
     val port: Int,
     val secure: Boolean,
+    val basePath: String,
 )
 
 object PairingLinkCodec {
     private val secretPattern = Regex("^[A-Za-z0-9_-]{20,}$")
-    private val pathPattern = Regex("^/p/([A-Za-z0-9_-]{20,})(?:/i/[^/]+)?/?$")
 
     fun parse(raw: String, allowInsecure: Boolean = true): PairingTarget {
         val text = raw.trim()
@@ -33,21 +33,33 @@ object PairingLinkCodec {
         val defaultPort = if (scheme == "https") 443 else 80
         val port = if (uri.port == -1) defaultPort else uri.port
         require(port in 1..65535) { "端口无效" }
-        val match = pathPattern.matchEntire(uri.rawPath.orEmpty())
-            ?: throw IllegalArgumentException("不是 DSH Mobile 配对链接")
-        val secret = match.groupValues[1]
-        require(secretPattern.matches(secret)) { "配对密钥无效" }
+
+        val segments = uri.rawPath.orEmpty().split('/').filter { it.isNotEmpty() }
+        require(segments.none { it == "." || it == ".." }) { "链接路径无效" }
+        val secretIndex = segments.indexOfLast { secretPattern.matches(it) }
+        require(secretIndex >= 0) { "不是 DSH Mobile 配对链接" }
+        val secret = segments[secretIndex]
+        val after = segments.drop(secretIndex + 1)
+        require(after.isEmpty() || (after.size == 2 && after[0] == "i" && after[1].isNotBlank())) {
+            "配对链接路径无效"
+        }
+        val rawBase = segments.take(secretIndex)
+        // 旧格式 /p/<secret>/ 的 baseUrl 是 origin；新格式 /dsh/v1/p/<secret>/ 的 baseUrl 含 /dsh/v1/p。
+        val baseSegments = if (rawBase == listOf("p")) emptyList() else rawBase
+        val basePath = if (baseSegments.isEmpty()) "" else "/" + baseSegments.joinToString("/")
+        val baseUrl = "$scheme://$authority$basePath"
         return PairingTarget(
-            baseUrl = "$scheme://$authority",
+            baseUrl = baseUrl,
             secret = secret,
             host = host,
             port = port,
             secure = scheme == "https",
+            basePath = basePath,
         )
     }
 
     fun isPairingLink(raw: String): Boolean = runCatching { parse(raw) }.isSuccess
 
-    /** 日志与错误提示中只保留主机，绝不输出密钥。 */
-    fun describe(target: PairingTarget): String = "${target.baseUrl}/p/***/"
+    /** 日志与错误提示中只保留基础地址，绝不输出密钥。 */
+    fun describe(target: PairingTarget): String = "${target.baseUrl}/***/"
 }

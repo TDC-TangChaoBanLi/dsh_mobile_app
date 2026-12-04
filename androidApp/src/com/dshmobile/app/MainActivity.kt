@@ -269,12 +269,12 @@ private fun AppRoot(container: AppContainer, webViewCache: WebViewCache) {
                     pairError = null
                     nav.popBackStack()
                 },
-                onSubmit = { raw ->
+                onSubmit = { raw, authUser, authPassword ->
                     if (!pairBusy) {
                         pairBusy = true
                         pairError = null
                         scope.launch {
-                            runCatching { container.repository.pair(raw) }
+                            runCatching { container.repository.pair(raw, authUser, authPassword) }
                                 .onSuccess {
                                     nav.popBackStack("dashboard", inclusive = false)
                                 }
@@ -327,6 +327,12 @@ private fun AppRoot(container: AppContainer, webViewCache: WebViewCache) {
                 onSetInstancePref = { id, instanceId, alias, order ->
                     scope.launch { container.repository.setInstancePref(id, instanceId, alias, order) }
                 },
+                onSetActiveEndpoint = { id, endpointId ->
+                    scope.launch { container.repository.setActiveEndpoint(id, endpointId) }
+                },
+                onUpdateAuth = { id, user, password ->
+                    scope.launch { container.repository.updateMachineAuth(id, user, password) }
+                },
                 onRemoveMachine = { id ->
                     scope.launch {
                         container.repository.removeMachine(id)
@@ -350,16 +356,18 @@ private fun AppRoot(container: AppContainer, webViewCache: WebViewCache) {
                 title = InstanceTitle.format(
                     instanceName = instance?.name,
                     machineLabel = machine?.label,
-                    baseUrl = machine?.baseUrl,
+                    baseUrl = machine?.activeBaseUrl(),
                     tailnetHost = snapshot.statuses[machineId]?.info?.tailnetHost,
                 ),
-                baseUrl = machine?.baseUrl.orEmpty(),
+                baseUrl = machine?.activeBaseUrl().orEmpty(),
                 sessionKey = "$machineId/$instanceId",
                 webViewCache = webViewCache,
                 webViewCacheSize = webViewCacheSize,
                 permanentUrl = instance?.permanentUrl,
                 resolveAccess = { container.repository.resolveAccess(machineId, instanceId) },
                 onBack = { nav.popBackStack() },
+                authUser = machine?.authUser,
+                authPassword = machine?.authPassword,
             )
         }
     }

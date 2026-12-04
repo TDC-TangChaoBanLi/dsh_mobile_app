@@ -15,11 +15,24 @@ data class StatusEnvelope(
 )
 
 @Serializable
+data class MachineRouteInfo(
+    val id: String = "",
+    val provider: String = "",
+    val label: String = "",
+    val helperBase: String? = null,
+    val permanentUrl: String? = null,
+    val primary: Boolean = false,
+    val public: Boolean = false,
+    val sse: Boolean = true,
+)
+
+@Serializable
 data class MachineInfo(
     val id: String? = null,
     val label: String? = null,
     val tailnetHost: String? = null,
     val helperVersion: String? = null,
+    val routes: List<MachineRouteInfo> = emptyList(),
 )
 
 @Serializable
@@ -61,6 +74,18 @@ data class DshEvent(
 )
 
 @Serializable
+data class MachineEndpoint(
+    val id: String,
+    val routeId: String? = null,
+    val provider: String = "",
+    val label: String = "",
+    val baseUrl: String,
+    val public: Boolean = false,
+    val sse: Boolean = true,
+    val lastSeenAt: Long = 0L,
+)
+
+@Serializable
 data class MachineConfig(
     val id: String,
     val label: String,
@@ -68,7 +93,24 @@ data class MachineConfig(
     val secret: String,
     val addedAt: Long = 0L,
     val lastSeenAt: Long = 0L,
-)
+    val endpoints: List<MachineEndpoint> = emptyList(),
+    val activeEndpointId: String? = null,
+    val authUser: String? = null,
+    val authPassword: String? = null,
+) {
+    /** 当前入口；旧数据没有入口列表时回退到 baseUrl。 */
+    fun activeEndpoint(): MachineEndpoint? =
+        endpoints.firstOrNull { it.id == activeEndpointId } ?: endpoints.firstOrNull()
+
+    /** 所有请求实际使用的 helper 基础地址。 */
+    fun activeBaseUrl(): String = activeEndpoint()?.baseUrl ?: baseUrl
+
+    /** 切换当前入口，并同步旧字段 baseUrl。 */
+    fun withActiveEndpoint(endpointId: String): MachineConfig {
+        val endpoint = endpoints.firstOrNull { it.id == endpointId } ?: return this
+        return copy(activeEndpointId = endpoint.id, baseUrl = endpoint.baseUrl)
+    }
+}
 
 @Serializable
 data class InstancePref(

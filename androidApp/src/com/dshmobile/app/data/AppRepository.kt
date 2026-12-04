@@ -8,6 +8,8 @@ import com.dshmobile.app.core.model.AppSettings
 import com.dshmobile.app.core.model.AppSnapshot
 import com.dshmobile.app.core.model.DshEvent
 import com.dshmobile.app.core.model.InstancePref
+import com.dshmobile.app.core.model.MachineEndpoint
+import com.dshmobile.app.core.model.MachineRouteInfo
 import com.dshmobile.app.core.model.InstanceView
 import com.dshmobile.app.core.model.MachineConfig
 import com.dshmobile.app.core.model.MachineInfo
@@ -51,7 +53,7 @@ class AppRepository(
 
     private suspend fun load() {
         try {
-            val stored = store.load() ?: StoredState()
+            val stored = normalizeStored(store.load() ?: StoredState())
             _state.value = _state.value.copy(loading = false, stored = stored)
             if (stored.machines.isNotEmpty()) scheduleRefresh()
         } catch (error: CancellationException) {
@@ -67,6 +69,119 @@ class AppRepository(
     private fun scheduleRefresh() {
         scope.launch { refreshAll() }
     }
+    /** 旧版本只有 baseUrl；升级后补一个 legacy 入口，保证后续逻辑统一。 */
+    private fun normalizeStored(stored: StoredState): StoredState {
+        val machines = stored.machines.map { machine ->
+            if (machine.endpoints.isNotEmpty()) {
+                val active = machine.endpoints.firstOrNull { it.id == machine.activeEndpointId }
+                    ?: machine.endpoints.first()
+                machine.copy(activeEndpointId = active.id, baseUrl = active.baseUrl)
+            } else {
+                val endpoint = MachineEndpoint(
+                    id = "legacy",
+                    routeId = "legacy",
+                    provider = "legacy",
+                    label = "当前入口",
+                    baseUrl = machine.baseUrl,
+                )
+                machine.copy(endpoints = listOf(endpoint), activeEndpointId = endpoint.id)
+            }
+        }
+        return stored.copy(machines = machines)
+    }
+
+    private fun endpointFromRoute(route: MachineRouteInfo): MachineEndpoint? {
+        val base = route.helperBase?.takeIf { it.isNotBlank() } ?: return null
+        val id = route.id.ifBlank { base }
+        return MachineEndpoint(
+            id = id,
+            routeId = route.id.ifBlank { id },
+            provider = route.provider,
+            label = route.label.ifBlank { route.provider.ifBlank { id } },
+            baseUrl = base,
+            public = route.public,
+            sse = route.sse,
+        )
+    }
+
+    private fun mergeEndpoints(
+        machine: MachineConfig,
+        targetBase: String? = null,
+        routes: List<MachineRouteInfo> = emptyList(),
+    ): List<MachineEndpoint> {
+        val result = machine.endpoints.toMutableList()
+        fun add(endpoint: MachineEndpoint) {
+            val index = result.indexOfFirst { it.id == endpoint.id || it.baseUrl == endpoint.baseUrl }
+            if (index >= 0) {
+                result[index] = result[index].copy(
+                    baseUrl = endpoint.baseUrl,
+                    provider = endpoint.provider.ifBlank { result[index].provider },
+                    label = endpoint.label.ifBlank { result[index].label },
+                    public = endpoint.public,
+                    sse = endpoint.sse,
+                )
+            } else {
+                result.add(endpoint)
+            }
+        }
+        if (targetBase != null) {
+            val matched = routes.firstOrNull { it.helperBase == targetBase }
+            add(
+                matched?.let { endpointFromRoute(it) } ?: MachineEndpoint(
+                    id = "target",
+                    routeId = "target",
+                    provider = "gateway",
+                    label = "当前入口",
+                    baseUrl = targetBase,
+                ),
+            )
+        }
+        routes.forEach { route -> endpointFromRoute(route)?.let { add(it) } }
+        return result
+    }
+
+    private fun orderedCandidates(machine: MachineConfig): List<MachineConfig> {
+        val endpoints = machine.endpoints.ifEmpty {
+            listOf(MachineEndpoint(id = "legacy", baseUrl = machine.baseUrl))
+        }
+        val ordered = buildList {
+            endpoints.firstOrNull { it.id == machine.activeEndpointId }?.let { add(it) }
+            endpoints.filterNot { it.id == machine.activeEndpointId }
+                .sortedByDescending { it.lastSeenAt }
+                .forEach { add(it) }
+        }
+        return ordered.map { machine.copy(baseUrl = it.baseUrl) }
+    }
+
+    private suspend fun rememberEndpoint(
+        machineId: String,
+        activeBaseUrl: String,
+        routes: List<MachineRouteInfo>,
+        serverTime: String?,
+    ) {
+        mutex.withLock {
+            val stored = _state.value.stored
+            val machine = stored.machines.firstOrNull { it.id == machineId } ?: return@withLock
+            val endpoints = mergeEndpoints(machine, activeBaseUrl, routes)
+            val active = endpoints.firstOrNull { it.baseUrl == activeBaseUrl }
+                ?: endpoints.firstOrNull { it.id == machine.activeEndpointId }
+                ?: endpoints.firstOrNull()
+                ?: return@withLock
+            val now = clock()
+            val updated = machine.copy(
+                endpoints = endpoints.map { if (it.id == active.id) it.copy(lastSeenAt = now) else it },
+                activeEndpointId = active.id,
+                baseUrl = active.baseUrl,
+                lastSeenAt = now,
+            )
+            val next = stored.copy(machines = stored.machines.map { if (it.id == machine.id) updated else it })
+            _state.value = _state.value.copy(stored = next)
+            persist(next)
+        }
+        @Suppress("UNUSED_VARIABLE")
+        val ignored = serverTime
+    }
+
 
     suspend fun refreshAll() {
         if (!refreshMutex.tryLock()) return
@@ -101,51 +216,53 @@ class AppRepository(
 
     private suspend fun refreshMachineInternal(machine: MachineConfig): MachineSnapshot {
         val previous = _state.value.statuses[machine.id]
-        return try {
-            val status = api.status(machine)
-            val stored = _state.value.stored
-            val views = status.instances.map { item ->
-                val key = "${machine.id}/${item.id}"
-                val pref = stored.instancePrefs[key]
-                InstanceView(
+        var lastError: String? = null
+        for (candidate in orderedCandidates(machine)) {
+            try {
+                val status = api.status(candidate)
+                rememberEndpoint(machine.id, candidate.baseUrl, status.machine.routes, status.serverTime)
+                val stored = _state.value.stored
+                val views = status.instances.map { item ->
+                    val key = "${machine.id}/${item.id}"
+                    val pref = stored.instancePrefs[key]
+                    InstanceView(
+                        machineId = machine.id,
+                        id = item.id,
+                        name = pref?.alias?.takeIf { it.isNotBlank() } ?: item.name.ifBlank { item.id },
+                        online = item.online,
+                        activeSessions = item.activeSessions,
+                        liveSessions = item.liveSessions,
+                        lastActivityAt = item.lastActivityAt,
+                        accessUrl = item.accessUrl,
+                        permanentUrl = item.permanentUrl,
+                        error = item.error,
+                        order = pref?.order ?: 0,
+                    )
+                }.sortedWith(compareBy<InstanceView> { it.order }.thenBy { it.name })
+                val info = status.machine
+                return MachineSnapshot(
                     machineId = machine.id,
-                    id = item.id,
-                    name = pref?.alias?.takeIf { it.isNotBlank() } ?: item.name.ifBlank { item.id },
-                    online = item.online,
-                    activeSessions = item.activeSessions,
-                    liveSessions = item.liveSessions,
-                    lastActivityAt = item.lastActivityAt,
-                    accessUrl = item.accessUrl,
-                    permanentUrl = item.permanentUrl,
-                    error = item.error,
-                    order = pref?.order ?: 0,
+                    reachable = true,
+                    error = null,
+                    info = info.copy(label = info.label ?: machine.label),
+                    instances = views,
+                    checkedAt = clock(),
                 )
-            }.sortedWith(compareBy<InstanceView> { it.order }.thenBy { it.name })
-            val info = status.machine
-            markSeen(machine.id, status.serverTime)
-            MachineSnapshot(
-                machineId = machine.id,
-                reachable = true,
-                error = null,
-                info = info.copy(label = info.label ?: machine.label),
-                instances = views,
-                checkedAt = clock(),
-            )
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: HelperException) {
-            (previous ?: MachineSnapshot(machineId = machine.id, reachable = false)).copy(
-                reachable = false,
-                error = error.message ?: "无法连接机器",
-                checkedAt = clock(),
-            )
-        } catch (error: Exception) {
-            (previous ?: MachineSnapshot(machineId = machine.id, reachable = false)).copy(
-                reachable = false,
-                error = error.message ?: "无法连接机器",
-                checkedAt = clock(),
-            )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: HelperException) {
+                // 密钥失效时所有入口都会 401，不再逐个重试。
+                if (error.kind == HelperErrorKind.UNAUTHORIZED) throw error
+                lastError = error.message ?: "入口不可达"
+            } catch (error: Exception) {
+                lastError = error.message ?: "入口不可达"
+            }
         }
+        return (previous ?: MachineSnapshot(machineId = machine.id, reachable = false)).copy(
+            reachable = false,
+            error = lastError ?: "所有入口都不可达",
+            checkedAt = clock(),
+        )
     }
 
     private suspend fun markSeen(machineId: String, serverTime: String?) {
@@ -163,50 +280,107 @@ class AppRepository(
         val ignored = serverTime
     }
 
-    suspend fun pair(rawLink: String): MachineConfig {
+    suspend fun pair(
+        rawLink: String,
+        authUser: String? = null,
+        authPassword: String? = null,
+    ): MachineConfig {
         val target = PairingLinkCodec.parse(rawLink)
         val provisional = MachineConfig(
             id = "pending",
             label = target.host,
             baseUrl = target.baseUrl,
             secret = target.secret,
-            addedAt = clock(),
+            authUser = authUser,
+            authPassword = authPassword,
+            endpoints = listOf(
+                MachineEndpoint(
+                    id = "pending",
+                    routeId = "pending",
+                    provider = "gateway",
+                    label = "当前入口",
+                    baseUrl = target.baseUrl,
+                ),
+            ),
+            activeEndpointId = "pending",
         )
         val status = api.status(provisional)
         val machineId = status.machine.id?.takeIf { it.isNotBlank() } ?: target.host
         val label = status.machine.label?.takeIf { it.isNotBlank() } ?: target.host
-        val machine = MachineConfig(
-            id = machineId,
-            label = label,
-            baseUrl = target.baseUrl,
-            secret = target.secret,
-            addedAt = clock(),
-            lastSeenAt = clock(),
-        )
+        var merged: MachineConfig? = null
         mutex.withLock {
             val stored = _state.value.stored
-            val existing = stored.machines.firstOrNull {
-                it.id == machineId || it.baseUrl == machine.baseUrl
-            }
-            val merged = if (existing != null) machine.copy(
-                label = if (machine.label == target.host) existing.label else machine.label,
-                addedAt = existing.addedAt,
-            ) else machine
+            val existing = stored.machines.firstOrNull { it.id == machineId || it.baseUrl == target.baseUrl }
+            val base = existing ?: MachineConfig(
+                id = machineId,
+                label = label,
+                baseUrl = target.baseUrl,
+                secret = target.secret,
+                addedAt = clock(),
+            )
+            val endpoints = mergeEndpoints(base, target.baseUrl, status.machine.routes)
+            val active = endpoints.firstOrNull { it.baseUrl == target.baseUrl }
+                ?: endpoints.firstOrNull { it.id == base.activeEndpointId }
+                ?: endpoints.first()
+            val machine = base.copy(
+                id = machineId,
+                label = if (label == target.host) base.label.ifBlank { label } else label,
+                baseUrl = active.baseUrl,
+                secret = target.secret,
+                authUser = authUser ?: base.authUser,
+                authPassword = authPassword ?: base.authPassword,
+                endpoints = endpoints,
+                activeEndpointId = active.id,
+                addedAt = existing?.addedAt ?: clock(),
+                lastSeenAt = clock(),
+            )
             val machines = if (existing != null) {
-                stored.machines.map { if (it.id == existing.id) merged else it }
+                stored.machines.map { if (it.id == existing.id) machine else it }
             } else {
-                stored.machines + merged
+                stored.machines + machine
             }
             val cursor = status.serverTime?.takeIf { it.isNotBlank() } ?: nowIso()
             val next = stored.copy(
                 machines = machines,
-                cursors = stored.cursors + (merged.id to cursor),
+                cursors = stored.cursors + (machine.id to cursor),
             )
             _state.value = _state.value.copy(stored = next)
             persist(next)
+            merged = machine
         }
-        refreshMachine(machine.id)
-        return machine
+        val result = merged ?: error("配对失败")
+        refreshMachine(result.id)
+        return result
+    }
+
+    /** 更新网关用户名/密码；密码只保存在 Keystore 加密状态里。 */
+    suspend fun updateMachineAuth(machineId: String, authUser: String?, authPassword: String?) {
+        mutex.withLock {
+            val stored = _state.value.stored
+            val machine = stored.machines.firstOrNull { it.id == machineId } ?: return@withLock
+            val updated = machine.copy(
+                authUser = authUser?.trim()?.ifBlank { null },
+                authPassword = authPassword?.takeIf { it.isNotBlank() } ?: machine.authPassword,
+            )
+            val next = stored.copy(machines = stored.machines.map { if (it.id == machineId) updated else it })
+            _state.value = _state.value.copy(stored = next)
+            persist(next)
+        }
+        refreshMachine(machineId)
+    }
+
+    /** 手动切换当前入口，并刷新这台机器的状态。 */
+    suspend fun setActiveEndpoint(machineId: String, endpointId: String) {
+        mutex.withLock {
+            val stored = _state.value.stored
+            val machine = stored.machines.firstOrNull { it.id == machineId } ?: return@withLock
+            val updated = machine.withActiveEndpoint(endpointId)
+            if (updated == machine) return@withLock
+            val next = stored.copy(machines = stored.machines.map { if (it.id == machineId) updated else it })
+            _state.value = _state.value.copy(stored = next)
+            persist(next)
+        }
+        refreshMachine(machineId)
     }
 
     suspend fun removeMachine(machineId: String) {
@@ -319,16 +493,20 @@ class AppRepository(
         val stored = state.first { !it.loading }.stored
         var count = 0
         for (machine in stored.machines) {
-            try {
-                val response = api.events(machine, stored.cursors[machine.id])
-                for (event in response.events) {
-                    ingestEvent(machine, event)
-                    count += 1
+            for (candidate in orderedCandidates(machine)) {
+                try {
+                    val response = api.events(candidate, stored.cursors[machine.id])
+                    rememberEndpoint(machine.id, candidate.baseUrl, emptyList(), response.serverTime)
+                    for (event in response.events) {
+                        ingestEvent(machine, event)
+                        count += 1
+                    }
+                    break
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // 尝试下一个入口；WorkManager 下次还会重试。
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                // A later WorkManager run retries; one unreachable machine does not block others.
             }
         }
         return count
@@ -337,8 +515,8 @@ class AppRepository(
     /**
      * 打开实例前取得最新的 token URL。
      *
-     * 先请求 helper 的 token 端点，避免使用心跳尚未刷新的旧 token；
-     * token 端点不可用时退回状态接口，状态接口也不可用时使用内存中的缓存。
+     * 优先走当前入口，失败时按入口顺序尝试其他入口；成功后把该入口设为当前入口。
+     * token 端点都不可用时，再退回状态接口和内存缓存。
      *
      * @param machineId 机器标识。
      * @param instanceId 实例标识。
@@ -348,60 +526,65 @@ class AppRepository(
         val machine = machine(machineId) ?: return null
         val cached = _state.value.statuses[machineId]?.instances?.firstOrNull { it.id == instanceId }
 
-        try {
-            val fresh = api.token(machine, instanceId)
-            if (fresh.isNotBlank()) {
-                updateAccessUrl(machineId, instanceId, fresh)
-                return fresh
+        for (candidate in orderedCandidates(machine)) {
+            try {
+                val fresh = api.token(candidate, instanceId)
+                if (fresh.isNotBlank()) {
+                    rememberEndpoint(machineId, candidate.baseUrl, emptyList(), null)
+                    updateAccessUrl(machineId, instanceId, fresh)
+                    return fresh
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: HelperException) {
+                if (error.kind == HelperErrorKind.UNAUTHORIZED) throw error
+            } catch (_: Exception) {
+                // 尝试下一个入口。
             }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: HelperException) {
-            // 配对密钥失效时，再查状态接口也只会得到同样的错误。
-            if (error.kind == HelperErrorKind.UNAUTHORIZED) throw error
-        } catch (_: Exception) {
-            // 网络暂时不可用时允许继续使用状态接口或缓存地址。
         }
 
-        return try {
-            val status = api.status(machine)
-            val item = status.instances.firstOrNull { it.id == instanceId }
-            val stored = _state.value.stored
-            val views = status.instances.map { instance ->
-                val key = "${machine.id}/${instance.id}"
-                val pref = stored.instancePrefs[key]
-                InstanceView(
-                    machineId = machine.id,
-                    id = instance.id,
-                    name = pref?.alias?.takeIf { it.isNotBlank() } ?: instance.name.ifBlank { instance.id },
-                    online = instance.online,
-                    activeSessions = instance.activeSessions,
-                    liveSessions = instance.liveSessions,
-                    lastActivityAt = instance.lastActivityAt,
-                    accessUrl = instance.accessUrl,
-                    permanentUrl = instance.permanentUrl,
-                    error = instance.error,
-                    order = pref?.order ?: 0,
+        for (candidate in orderedCandidates(machine)) {
+            try {
+                val status = api.status(candidate)
+                rememberEndpoint(machineId, candidate.baseUrl, status.machine.routes, status.serverTime)
+                val item = status.instances.firstOrNull { it.id == instanceId }
+                val stored = _state.value.stored
+                val views = status.instances.map { instance ->
+                    val key = "${machine.id}/${instance.id}"
+                    val pref = stored.instancePrefs[key]
+                    InstanceView(
+                        machineId = machine.id,
+                        id = instance.id,
+                        name = pref?.alias?.takeIf { it.isNotBlank() } ?: instance.name.ifBlank { instance.id },
+                        online = instance.online,
+                        activeSessions = instance.activeSessions,
+                        liveSessions = instance.liveSessions,
+                        lastActivityAt = instance.lastActivityAt,
+                        accessUrl = instance.accessUrl,
+                        permanentUrl = instance.permanentUrl,
+                        error = instance.error,
+                        order = pref?.order ?: 0,
+                    )
+                }.sortedWith(compareBy<InstanceView> { it.order }.thenBy { it.name })
+                val statuses = _state.value.statuses.toMutableMap()
+                statuses[machineId] = MachineSnapshot(
+                    machineId = machineId,
+                    reachable = true,
+                    info = status.machine.copy(label = status.machine.label ?: machine.label),
+                    instances = views,
+                    checkedAt = clock(),
                 )
-            }.sortedWith(compareBy<InstanceView> { it.order }.thenBy { it.name })
-            val statuses = _state.value.statuses.toMutableMap()
-            statuses[machineId] = MachineSnapshot(
-                machineId = machineId,
-                reachable = true,
-                info = status.machine.copy(label = status.machine.label ?: machine.label),
-                instances = views,
-                checkedAt = clock(),
-            )
-            _state.value = _state.value.copy(statuses = statuses)
-            item?.accessUrl ?: item?.permanentUrl
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: HelperException) {
-            if (error.kind == HelperErrorKind.UNAUTHORIZED) throw error
-            cached?.accessUrl ?: cached?.permanentUrl
-        } catch (_: Exception) {
-            cached?.accessUrl ?: cached?.permanentUrl
+                _state.value = _state.value.copy(statuses = statuses)
+                return item?.accessUrl ?: item?.permanentUrl
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: HelperException) {
+                if (error.kind == HelperErrorKind.UNAUTHORIZED) throw error
+            } catch (_: Exception) {
+                // 尝试下一个入口。
+            }
         }
+        return cached?.accessUrl ?: cached?.permanentUrl
     }
 
     /**
