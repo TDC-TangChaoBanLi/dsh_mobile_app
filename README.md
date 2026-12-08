@@ -18,7 +18,7 @@ release APK 是未签名的；在仓库根目录执行 `tools/sign-android.sh` �
 
 ## 运行前提
 
-- 电脑已运行 Caddy 网关并设置访问密码；Tailscale 内网入口还需要手机连接同一账号。
+- 电脑已运行插件内置网关并设置访问密码；Tailscale 内网入口还需要手机连接同一账号。
 - 已用插件卡片上的永久入口二维码配对。
 - 服务端 DSH 的 `connection.trustedHosts` 已包含 tailnet 域名（插件页面可一键写入），否则 WebView 会收到 403。
 - 系统 WebView 至少为 Chrome 94。DSH 0.2.2 的 Web 前端使用 `Object.hasOwn`、`Array.prototype.at` 和 class static block，低于该版本会白屏；App 会检测 WebView 可用性和版本并提示改用手机浏览器。

@@ -69,23 +69,13 @@ class AppRepository(
     private fun scheduleRefresh() {
         scope.launch { refreshAll() }
     }
-    /** 旧版本只有 baseUrl；升级后补一个 legacy 入口，保证后续逻辑统一。 */
+    /** 把当前入口同步到旧字段 baseUrl；入口列表为空时保持原样。 */
     private fun normalizeStored(stored: StoredState): StoredState {
         val machines = stored.machines.map { machine ->
-            if (machine.endpoints.isNotEmpty()) {
-                val active = machine.endpoints.firstOrNull { it.id == machine.activeEndpointId }
-                    ?: machine.endpoints.first()
-                machine.copy(activeEndpointId = active.id, baseUrl = active.baseUrl)
-            } else {
-                val endpoint = MachineEndpoint(
-                    id = "legacy",
-                    routeId = "legacy",
-                    provider = "legacy",
-                    label = "当前入口",
-                    baseUrl = machine.baseUrl,
-                )
-                machine.copy(endpoints = listOf(endpoint), activeEndpointId = endpoint.id)
-            }
+            val active = machine.endpoints.firstOrNull { it.id == machine.activeEndpointId }
+                ?: machine.endpoints.firstOrNull()
+                ?: return@map machine
+            machine.copy(activeEndpointId = active.id, baseUrl = active.baseUrl)
         }
         return stored.copy(machines = machines)
     }
@@ -141,9 +131,7 @@ class AppRepository(
     }
 
     private fun orderedCandidates(machine: MachineConfig): List<MachineConfig> {
-        val endpoints = machine.endpoints.ifEmpty {
-            listOf(MachineEndpoint(id = "legacy", baseUrl = machine.baseUrl))
-        }
+        val endpoints = machine.endpoints
         val ordered = buildList {
             endpoints.firstOrNull { it.id == machine.activeEndpointId }?.let { add(it) }
             endpoints.filterNot { it.id == machine.activeEndpointId }

@@ -56,7 +56,7 @@ class HelperApiTest {
                  "machine":{"id":"machine-1","label":"demo","tailnetHost":"host.ts.net"},
                  "instances":[{"id":"abc","name":"web","online":true,"activeSessions":2,
                    "liveSessions":3,"accessUrl":"https://host.ts.net:8443/?token=x",
-                   "permanentUrl":"https://host.ts.net/p/secret/i/abc"}]}
+                   "permanentUrl":"https://host.ts.net/dsh/p/secret/i/abc"}]}
                 """.trimIndent(),
             ),
         )

@@ -96,7 +96,7 @@ fun PairScreen(
                 onValueChange = { text = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("配对链接") },
-                placeholder = { Text("https://host.tailnet.ts.net/p/…/") },
+                placeholder = { Text("https://host.tailnet.ts.net/dsh/p/…/") },
                 singleLine = false,
                 minLines = 2,
                 keyboardOptions = KeyboardOptions(
@@ -154,7 +154,7 @@ fun PairScreen(
                 )
             } else if (text.isNotBlank()) {
                 Text(
-                    "链接需要形如 https://host/dsh/v1/p/<密钥>/ 的永久入口。",
+                    "链接需要形如 https://host/dsh/p/<密钥>/ 的永久入口。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

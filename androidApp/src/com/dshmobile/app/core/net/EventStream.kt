@@ -64,9 +64,7 @@ class EventStream(
         var backoff = 1000L
         while (scope.isActive) {
             val since = repository.state.value.stored.cursors[machine.id]
-            val endpoints = machine.endpoints.ifEmpty {
-                listOf(com.dshmobile.app.core.model.MachineEndpoint(id = "legacy", baseUrl = machine.baseUrl))
-            }
+            val endpoints = machine.endpoints
             val ordered = buildList {
                 endpoints.firstOrNull { it.id == machine.activeEndpointId }?.let { add(it) }
                 endpoints.filterNot { it.id == machine.activeEndpointId }.forEach { add(it) }

@@ -1,5 +1,5 @@
 /**
- * 文件作用：校验旧版本保存的设置能补上新增字段的默认值。
+ * 文件作用：校验缺失字段会使用当前默认值。
  */
 package com.dshmobile.app
 
@@ -13,7 +13,7 @@ class AppSettingsTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun oldStateUsesNewDefaults() {
+    fun missingFieldsUseDefaults() {
         val settings = json.decodeFromString(
             AppSettings.serializer(),
             """{"notificationsEnabled":true,"refreshSeconds":60}""",

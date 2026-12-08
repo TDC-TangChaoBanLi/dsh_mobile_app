@@ -220,7 +220,7 @@ fun InstanceScreen(
                                 "当前是 Tailscale 内网入口，请先打开 Tailscale 并登录同一账号。"
                             }
                         } else {
-                            "请确认 Caddy 网关正在运行、网关密码正确，并且公网隧道可达。"
+                            "请确认内置网关正在运行、网关密码正确，并且公网隧道可达。"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

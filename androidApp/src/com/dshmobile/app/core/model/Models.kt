@@ -98,7 +98,7 @@ data class MachineConfig(
     val authUser: String? = null,
     val authPassword: String? = null,
 ) {
-    /** 当前入口；旧数据没有入口列表时回退到 baseUrl。 */
+    /** 当前入口；优先使用 activeEndpointId，找不到时取第一个入口。 */
     fun activeEndpoint(): MachineEndpoint? =
         endpoints.firstOrNull { it.id == activeEndpointId } ?: endpoints.firstOrNull()
 

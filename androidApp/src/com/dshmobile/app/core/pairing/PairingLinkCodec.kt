@@ -1,5 +1,5 @@
 /**
- * 文件作用：解析插件卡片上的配对永久链接，支持 /dsh/v1/p/<secret>/ 和旧 /p/<secret>/。
+ * 文件作用：解析插件卡片上的配对永久链接，固定使用 /dsh/p/<secret>/。
  */
 package com.dshmobile.app.core.pairing
 
@@ -15,6 +15,7 @@ data class PairingTarget(
 )
 
 object PairingLinkCodec {
+    private const val HELPER_BASE_PATH = "/dsh/p"
     private val secretPattern = Regex("^[A-Za-z0-9_-]{20,}$")
 
     fun parse(raw: String, allowInsecure: Boolean = true): PairingTarget {
@@ -44,9 +45,8 @@ object PairingLinkCodec {
             "配对链接路径无效"
         }
         val rawBase = segments.take(secretIndex)
-        // 旧格式 /p/<secret>/ 的 baseUrl 是 origin；新格式 /dsh/v1/p/<secret>/ 的 baseUrl 含 /dsh/v1/p。
-        val baseSegments = if (rawBase == listOf("p")) emptyList() else rawBase
-        val basePath = if (baseSegments.isEmpty()) "" else "/" + baseSegments.joinToString("/")
+        val basePath = if (rawBase.isEmpty()) "" else "/" + rawBase.joinToString("/")
+        require(basePath == HELPER_BASE_PATH) { "配对链接必须使用 $HELPER_BASE_PATH 基础路径" }
         val baseUrl = "$scheme://$authority$basePath"
         return PairingTarget(
             baseUrl = baseUrl,

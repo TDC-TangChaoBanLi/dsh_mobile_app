@@ -295,7 +295,7 @@ fun SettingsScreen(
                     Text("DSH Mobile $version", style = MaterialTheme.typography.bodyLarge)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "只访问你扫码配对的机器地址；公网入口会经过你的 Caddy 网关认证。",
+                        "只访问你扫码配对的机器地址；公网入口会经过内置网关认证。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

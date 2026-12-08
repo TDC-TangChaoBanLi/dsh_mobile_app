@@ -18,7 +18,7 @@ class UrlPolicyTest {
 
     @Test
     fun sameHostStaysInWebViewAcrossPorts() {
-        assertTrue(UrlPolicy.sameInstance("https://host.ts.net:8443/?token=x", "https://host.ts.net:443/p/secret/"))
+        assertTrue(UrlPolicy.sameInstance("https://host.ts.net:8443/?token=x", "https://host.ts.net:443/dsh/p/secret/"))
     }
 
     @Test
@@ -31,14 +31,14 @@ class UrlPolicyTest {
         assertTrue(
             UrlPolicy.sameInstance(
                 "https://dsh.example.com/dsh/v1/?token=x",
-                "https://helper.example.com/dsh/v1/p",
+                "https://helper.example.com/dsh/p",
                 setOf("https://dsh.example.com"),
             ),
         )
         assertFalse(
             UrlPolicy.sameInstance(
                 "https://evil.example.com",
-                "https://helper.example.com/dsh/v1/p",
+                "https://helper.example.com/dsh/p",
                 setOf("https://dsh.example.com"),
             ),
         )
