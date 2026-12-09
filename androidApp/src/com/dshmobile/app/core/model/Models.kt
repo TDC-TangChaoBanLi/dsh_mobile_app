@@ -71,6 +71,8 @@ data class DshEvent(
     val reason: String? = null,
     /** 等待用户处理时对应的工具名，例如 bash。 */
     val toolName: String? = null,
+    /** 安全事件的附加说明，不包含凭据。 */
+    val detail: String? = null,
 )
 
 @Serializable
@@ -125,6 +127,8 @@ data class AppSettings(
     val notifySessionError: Boolean = true,
     val notifySessionWaiting: Boolean = true,
     val notifyInstanceStatus: Boolean = false,
+    /** 安全告警：密码尝试、熔断、扫描和永久入口更换。 */
+    val notifySecurity: Boolean = true,
     val refreshSeconds: Int = 30,
     /** 离开实例页后保留的 WebView 页面数量；0 表示不保留。 */
     val webViewCacheSize: Int = 2,

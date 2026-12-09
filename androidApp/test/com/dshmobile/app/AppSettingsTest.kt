@@ -19,6 +19,7 @@ class AppSettingsTest {
             """{"notificationsEnabled":true,"refreshSeconds":60}""",
         )
         assertTrue(settings.notifySessionWaiting)
+        assertTrue(settings.notifySecurity)
         assertEquals(2, settings.webViewCacheSize)
     }
 }

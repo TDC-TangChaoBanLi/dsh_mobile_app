@@ -5,6 +5,8 @@
     <string name="notification_channel_sessions_description">会话完成或异常结束</string>
     <string name="notification_channel_instances">DSH 实例状态</string>
     <string name="notification_channel_instances_description">机器或实例上线、离线</string>
+    <string name="notification_channel_security">DSH 安全告警</string>
+    <string name="notification_channel_security_description">密码被尝试、入口熔断、扫描或永久入口更换</string>
     <string name="notification_channel_watch">后台通知服务</string>
     <string name="notification_channel_watch_description">App 退到后台时保持连接，及时接收会话提醒</string>
     <string name="notification_watch_title">后台通知监听中</string>
@@ -21,6 +23,18 @@
     <string name="notification_instance_online_title">实例已上线</string>
     <string name="notification_instance_offline_title">实例已离线</string>
     <string name="notification_instance_body">%1$s · %2$s</string>
+    <string name="notification_security_auth_title">网关密码被连续尝试</string>
+    <string name="notification_security_auth_body">%1$s · 入口已临时锁定；如非本人操作，请更换密码并更换永久入口。</string>
+    <string name="notification_security_overload_title">入口因大量请求临时熔断</string>
+    <string name="notification_security_overload_body">%1$s · 请稍后重试，并检查公网暴露是否仍然必要。</string>
+    <string name="notification_security_rate_title">入口请求过于频繁</string>
+    <string name="notification_security_rate_body">%1$s · 已开始限速；如非本人操作，请检查访问来源。</string>
+    <string name="notification_security_scan_title">检测到大量无关请求</string>
+    <string name="notification_security_scan_body">%1$s · 可能有人在扫描入口；如非必要，请关闭公网入口。</string>
+    <string name="notification_security_rotated_title">永久入口已更换</string>
+    <string name="notification_security_rotated_body">%1$s · 旧链接和二维码已失效，请重新扫码。</string>
+    <string name="notification_security_password_title">网关密码已更换</string>
+    <string name="notification_security_password_body">%1$s · 旧设备需要重新输入网关密码。</string>
     <string name="camera_permission_title">需要相机权限</string>
     <string name="camera_permission_message">扫描 DSH 插件卡片上的配对二维码。也可以从剪贴板粘贴链接。</string>
     <string name="camera_permission_button">授权相机</string>

@@ -16,6 +16,12 @@ object NotificationPolicy {
             // 离线是正常状态，只在实例上线时提醒，避免反复打扰。
             "instance.online" -> settings.notifyInstanceStatus
             "instance.offline" -> false
+            "security.auth_attack",
+            "security.overload",
+            "security.rate_limited",
+            "security.scan",
+            "security.secret_rotated",
+            "security.password_changed" -> settings.notifySecurity
             else -> false
         }
     }

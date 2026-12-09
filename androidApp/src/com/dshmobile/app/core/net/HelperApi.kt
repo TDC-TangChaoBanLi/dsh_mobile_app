@@ -199,9 +199,12 @@ class HttpHelperApi(
     }
 
     private fun httpError(code: Int): HelperException = when (code) {
-        401 -> HelperException(HelperErrorKind.UNAUTHORIZED, "配对密钥已失效，请重新扫码")
+        401 -> HelperException(HelperErrorKind.UNAUTHORIZED, "网关密码或配对密钥不正确，请检查机器设置")
         404 -> HelperException(HelperErrorKind.NOT_FOUND, "helper 找不到机器或实例")
-        in 500..599 -> HelperException(HelperErrorKind.SERVER, "helper 暂时不可用")
+        421 -> HelperException(HelperErrorKind.SERVER, "入口地址与网关配置不一致，请检查公网地址")
+        429 -> HelperException(HelperErrorKind.SERVER, "请求过于频繁或入口临时锁定，请稍后重试")
+        413 -> HelperException(HelperErrorKind.SERVER, "请求内容过大")
+        in 500..599 -> HelperException(HelperErrorKind.SERVER, "网关暂时不可用或正在熔断")
         else -> HelperException(HelperErrorKind.SERVER, "helper 返回 HTTP $code")
     }
 

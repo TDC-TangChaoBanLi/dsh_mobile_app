@@ -142,7 +142,7 @@ fun MachineEditorScreen(
                 item {
                     SectionCard(
                         title = "网关登录",
-                        description = "密码只在首次添加或重置后输入；App 会加密保存。",
+                        description = "只更新这台手机保存的网关密码，不会修改服务器；服务器密码只能在服务器本机设置。",
                     ) {
                         var authUser by remember(machine.id, machine.authUser) {
                             mutableStateOf(machine.authUser ?: "dsh")
@@ -161,7 +161,7 @@ fun MachineEditorScreen(
                             onValueChange = { authPassword = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            label = { Text("新密码（留空则不变）") },
+                            label = { Text("本机保存的密码（留空则不变）") },
                         )
                         Spacer(Modifier.height(8.dp))
                         Row {

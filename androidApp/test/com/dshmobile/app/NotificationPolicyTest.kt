@@ -61,6 +61,20 @@ class NotificationPolicyTest {
     }
 
     @Test
+    fun securityNotificationsFollowTheirOwnSwitch() {
+        val security = DshEvent(id = "s1", type = "security.auth_attack")
+        assertTrue(NotificationPolicy.shouldNotify(security, AppSettings()))
+        assertFalse(NotificationPolicy.shouldNotify(security, AppSettings(notifySecurity = false)))
+        assertFalse(NotificationPolicy.shouldNotify(security, AppSettings(notificationsEnabled = false)))
+        assertTrue(
+            NotificationPolicy.shouldNotify(
+                DshEvent(id = "s2", type = "security.secret_rotated"),
+                AppSettings(),
+            ),
+        )
+    }
+
+    @Test
     fun shortSessionAndAnomalyText() {
         assertEquals("12345678", NotificationPolicy.shortSession("1234567890"))
         assertEquals("abc", NotificationPolicy.shortSession("abc"))

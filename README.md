@@ -53,7 +53,7 @@ WebView 使用系统组件。App 会读取当前 WebView 版本；低于最低�
 
 加载层和 WebView 底色使用当前 Material 主题，跟随系统深浅色。仪表盘进入页面和 App 回到前台时立即刷新设备状态，并按设置的间隔继续轮询；实例离线不发送通知，避免把正常的上下线当成异常提醒。
 
-App 退到后台时会启动 `NotificationWatchService` 前台服务，保持与每台机器的事件流连接，并在通知栏显示一条低优先级常驻通知；会话完成、异常结束、等待回答问题、计划审阅和等待授权时都会立即发出系统通知。Android 14 起该服务使用 `specialUse` 类型。设置页的“后台通知”卡片会显示电池优化状态并提供“允许后台运行”入口；WorkManager 每 15 分钟轮询仍作为兜底，但它无法用于及时通知。
+App 退到后台时会启动 `NotificationWatchService` 前台服务，保持与每台机器的事件流连接，并在通知栏显示一条低优先级常驻通知；会话完成、异常结束、等待回答问题、计划审阅和等待授权时都会立即发出系统通知；密码尝试、限流/熔断、扫描和永久入口更换等安全事件也会进入高优先级“安全告警”渠道，可在设置页单独关闭。Android 14 起该服务使用 `specialUse` 类型。设置页的“后台通知”卡片会显示电池优化状态并提供“允许后台运行”入口；WorkManager 每 15 分钟轮询仍作为兜底，但它无法用于及时通知。
 
 实例页顶栏的标题由 `InstanceTitle` 生成，同时显示实例名和远程主机名，例如 `web · tdc（desktop）`。主机名优先取 helper 上报的 tailnet 主机名，取不到时从机器地址提取。
 
@@ -67,6 +67,6 @@ App 内下载由 `BlobDownloadBridge` 处理：页面捕获 `blob:`/`data:` 下�
 
 ## 测试
 
-`androidApp/test/` 为 JVM 单测：配对链接、SSE 解析、通知策略与后台通知启动条件、实例标题、LRU 缓存、时间格式、URL 策略、WebView 版本解析、helper API（MockWebServer）。
+`androidApp/test/` 为 JVM 单测：配对链接、SSE 解析、通知策略与后台通知启动条件、安全告警过滤、实例标题、LRU 缓存、时间格式、URL 策略、WebView 版本解析、helper API（MockWebServer）。
 
 Android Keystore、CameraX、WebView、WorkManager 和前台服务只在编译层验证；WebView 打开实例已在 Honor Android 16 真机（WebView 158）上验证，相机、通知和后台行为仍需真机验证。

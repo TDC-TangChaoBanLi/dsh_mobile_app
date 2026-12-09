@@ -152,6 +152,13 @@ fun SettingsScreen(
                         onCheckedChange = { onUpdateSettings(settings.copy(notifyInstanceStatus = it)) },
                         enabled = settings.notificationsEnabled,
                     )
+                    SettingSwitchRow(
+                        title = "安全告警",
+                        description = "密码被尝试、入口熔断、扫描或永久入口更换时提醒",
+                        checked = settings.notifySecurity,
+                        onCheckedChange = { onUpdateSettings(settings.copy(notifySecurity = it)) },
+                        enabled = settings.notificationsEnabled,
+                    )
                 }
             }
             item {

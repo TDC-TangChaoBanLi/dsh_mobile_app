@@ -78,7 +78,7 @@ class HelperApiTest {
             throw AssertionError("expected unauthorized")
         } catch (error: HelperException) {
             assertEquals(HelperErrorKind.UNAUTHORIZED, error.kind)
-            assertTrue(error.message!!.contains("重新扫码"))
+            assertTrue(error.message!!.contains("网关密码"))
         }
     }
 

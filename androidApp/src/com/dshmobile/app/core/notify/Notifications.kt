@@ -80,6 +80,35 @@ class AndroidEventNotifier(private val context: Context) : EventNotifier {
                 body = context.getString(R.string.notification_instance_body, machine.label, instanceName)
                 channel = CHANNEL_INSTANCES
             }
+            "security.auth_attack",
+            "security.overload",
+            "security.rate_limited",
+            "security.scan",
+            "security.secret_rotated",
+            "security.password_changed" -> {
+                title = context.getString(
+                    when (event.type) {
+                        "security.auth_attack" -> R.string.notification_security_auth_title
+                        "security.overload" -> R.string.notification_security_overload_title
+                        "security.rate_limited" -> R.string.notification_security_rate_title
+                        "security.scan" -> R.string.notification_security_scan_title
+                        "security.secret_rotated" -> R.string.notification_security_rotated_title
+                        else -> R.string.notification_security_password_title
+                    },
+                )
+                body = context.getString(
+                    when (event.type) {
+                        "security.auth_attack" -> R.string.notification_security_auth_body
+                        "security.overload" -> R.string.notification_security_overload_body
+                        "security.rate_limited" -> R.string.notification_security_rate_body
+                        "security.scan" -> R.string.notification_security_scan_body
+                        "security.secret_rotated" -> R.string.notification_security_rotated_body
+                        else -> R.string.notification_security_password_body
+                    },
+                    machine.label,
+                )
+                channel = CHANNEL_SECURITY
+            }
             else -> return
         }
 
@@ -125,6 +154,7 @@ class AndroidEventNotifier(private val context: Context) : EventNotifier {
     companion object {
         const val CHANNEL_SESSIONS = "dsh_sessions"
         const val CHANNEL_INSTANCES = "dsh_instances"
+        const val CHANNEL_SECURITY = "dsh_security"
         private const val CHANNEL_WATCH = "dsh_watch"
         private const val GROUP = "dsh_mobile"
         private const val WATCH_REQUEST = 0x44534D57
@@ -146,6 +176,13 @@ class AndroidEventNotifier(private val context: Context) : EventNotifier {
             ).apply {
                 description = context.getString(R.string.notification_channel_instances_description)
             }
+            val security = NotificationChannel(
+                CHANNEL_SECURITY,
+                context.getString(R.string.notification_channel_security),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = context.getString(R.string.notification_channel_security_description)
+            }
             val watch = NotificationChannel(
                 CHANNEL_WATCH,
                 context.getString(R.string.notification_channel_watch),
@@ -154,7 +191,7 @@ class AndroidEventNotifier(private val context: Context) : EventNotifier {
                 description = context.getString(R.string.notification_channel_watch_description)
                 setShowBadge(false)
             }
-            manager.createNotificationChannels(listOf(sessions, instances, watch))
+            manager.createNotificationChannels(listOf(sessions, instances, security, watch))
         }
 
         /**
